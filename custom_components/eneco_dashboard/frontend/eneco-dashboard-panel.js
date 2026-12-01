@@ -16,6 +16,7 @@ const POSTEN = [
 ];
 const MAANDEN = ["januari", "februari", "maart", "april", "mei", "juni", "juli",
   "augustus", "september", "oktober", "november", "december"];
+const WEEKDAGEN = ["zondag", "maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag"];
 const VERVERS_MS = 5 * 60 * 1000;
 
 const euro = new Intl.NumberFormat("nl-NL", { style: "currency", currency: "EUR" });
@@ -47,12 +48,12 @@ function postenVan(dag) {
   };
 }
 
-function groepeer(dagen, sleutel, label) {
+function groepeer(dagen, sleutel, label, titel = label) {
   const groepen = new Map();
   for (const dag of dagen) {
     const k = sleutel(dag);
     if (!groepen.has(k)) {
-      groepen.set(k, { sleutel: k, label: label(dag), van: dag.datum, tot: dag.datum, totaal: 0, afname: 0, terug: 0,
+      groepen.set(k, { sleutel: k, label: label(dag), titel: titel(dag), van: dag.datum, tot: dag.datum, totaal: 0, afname: 0, terug: 0,
         posten: Object.fromEntries(POSTEN.map((p) => [p.k, 0])) });
     }
     const g = groepen.get(k);
@@ -104,6 +105,18 @@ tr.som td{font-weight:500;border-top:2px solid var(--divider-color)}
 .melding{border-left:4px solid var(--warning-color,#f59f00);padding:8px 12px;background:var(--secondary-background-color);border-radius:4px;font-size:13px}
 .uitleg{font-size:13px;color:var(--secondary-text-color);line-height:1.5}
 details summary{cursor:pointer;font-weight:500}
+.staaf{cursor:pointer;outline:none;-webkit-tap-highlight-color:transparent}
+.staaf .vlak{fill:transparent}
+.staaf.gekozen .vlak{fill:var(--primary-color);fill-opacity:.12}
+.staaf:focus-visible .vlak{fill:var(--primary-color);fill-opacity:.2}
+.detail{margin-top:12px;border:1px solid var(--divider-color);border-radius:12px;padding:12px 14px}
+.detail .kop{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:8px}
+.detail .kop b{font-size:15px;font-weight:500}
+.detail .kop span{font-size:18px;font-weight:500;font-variant-numeric:tabular-nums}
+.detail .rij{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-top:1px solid var(--divider-color);font-size:14px;font-variant-numeric:tabular-nums}
+.detail .rij i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.detail .sub{margin-bottom:4px}
+.detail .hint{font-size:12px;color:var(--secondary-text-color);margin-top:6px}
 `;
 
 class EnecoDashboardPanel extends HTMLElement {
@@ -114,6 +127,7 @@ class EnecoDashboardPanel extends HTMLElement {
     this._fout = null;
     this._weergave = "maand";
     this._maand = null;   // geselecteerde maand (YYYY-MM) in de dagweergave
+    this._selectie = null; // aangetikte staaf (sleutel van de groep); leeg = meest recente
     this._bezig = false;
   }
 
@@ -166,8 +180,19 @@ class EnecoDashboardPanel extends HTMLElement {
     if (this._fout) { main.innerHTML = `<div class="kaart melding">Kon de gegevens niet ophalen: ${esc(this._fout)}</div>`; return; }
     if (!this._data || !this._data.dagen) { main.innerHTML = `<div class="kaart">Gegevens laden…</div>`; return; }
     main.innerHTML = this._kop() + this._tegels() + this._grafiekKaart() + this._nota() + this._kwaliteit() + this._toelichting();
-    main.querySelectorAll("[data-weergave]").forEach((b) => b.addEventListener("click", () => { this._weergave = b.dataset.weergave; this._teken(); }));
-    main.querySelectorAll("[data-maand]").forEach((b) => b.addEventListener("click", () => { this._maand = b.dataset.maand; this._teken(); }));
+    main.querySelectorAll("[data-weergave]").forEach((b) => b.addEventListener("click", () => { this._weergave = b.dataset.weergave; this._selectie = null; this._teken(); }));
+    main.querySelectorAll("[data-maand]").forEach((b) => b.addEventListener("click", () => { this._maand = b.dataset.maand; this._selectie = null; this._teken(); }));
+    main.querySelectorAll("[data-sleutel]").forEach((el) => {
+      const kies = () => {
+        const y = window.scrollY;
+        this._selectie = el.dataset.sleutel;
+        this._teken();
+        window.scrollTo(0, y);
+        this.shadowRoot.querySelector(".detail")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      };
+      el.addEventListener("click", kies);
+      el.addEventListener("keydown", (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); kies(); } });
+    });
   }
 
   _kop() {
@@ -205,12 +230,13 @@ class EnecoDashboardPanel extends HTMLElement {
       const maanden = [...new Set(dagen.map((d) => d.datum.slice(0, 7)))];
       if (!this._maand || !maanden.includes(this._maand)) this._maand = maanden[maanden.length - 1];
       const selectie = dagen.filter((d) => d.datum.startsWith(this._maand));
-      return { maanden, groepen: groepeer(selectie, (d) => d.datum, (d) => kort(d.datum)) };
+      return { maanden, groepen: groepeer(selectie, (d) => d.datum, (d) => kort(d.datum), (d) => `${WEEKDAGEN[datum(d.datum).getDay()]} ${lang(d.datum)}`) };
     }
     if (this._weergave === "week") {
-      return { groepen: groepeer(dagen, (d) => isoWeek(datum(d.datum)).join("-"), (d) => `wk ${isoWeek(datum(d.datum))[1]}`) };
+      return { groepen: groepeer(dagen, (d) => isoWeek(datum(d.datum)).join("-"), (d) => `wk ${isoWeek(datum(d.datum))[1]}`, (d) => `Week ${isoWeek(datum(d.datum))[1]}`) };
     }
-    return { groepen: groepeer(dagen, (d) => d.datum.slice(0, 7), (d) => { const x = datum(d.datum); return `${MAANDEN[x.getMonth()].slice(0, 3)} ${String(x.getFullYear()).slice(2)}`; }) };
+    return { groepen: groepeer(dagen, (d) => d.datum.slice(0, 7), (d) => { const x = datum(d.datum); return `${MAANDEN[x.getMonth()].slice(0, 3)} ${String(x.getFullYear()).slice(2)}`; },
+      (d) => { const x = datum(d.datum); return `${MAANDEN[x.getMonth()][0].toUpperCase()}${MAANDEN[x.getMonth()].slice(1)} ${x.getFullYear()}`; }) };
   }
 
   _grafiekKaart() {
@@ -227,6 +253,7 @@ class EnecoDashboardPanel extends HTMLElement {
     }
     return `<div class="kaart"><div class="knoppen">${knop("dag", "Per dag")}${knop("week", "Per week")}${knop("maand", "Per maand")}${nav}</div>
       ${this._grafiek(groepen)}
+      ${this._detail(groepen)}
       <div class="legenda">${POSTEN.map((p) => `<span><i style="background:${p.kleur}"></i>${p.naam}</span>`).join("")}
         <span><i style="background:var(--primary-text-color)"></i>Totaal</span></div>
       ${this._tabel(groepen)}</div>`;
@@ -256,7 +283,9 @@ class EnecoDashboardPanel extends HTMLElement {
       const w = Math.min(bw * 0.7, 48), x = L + i * bw + (bw - w) / 2;
       let pos = 0, neg = 0;
       const tip = [`${g.label}: ${euro.format(g.totaal)}`, ...POSTEN.map((p) => `${p.naam}: ${euro.format(g.posten[p.k])}`)].join("\n");
-      svg += `<g><title>${esc(tip)}</title>`;
+      const gekozen = g.sleutel === this._gekozen(groepen);
+      svg += `<g class="staaf${gekozen ? " gekozen" : ""}" data-sleutel="${esc(g.sleutel)}" role="button" tabindex="0" aria-label="${esc(g.titel)}: ${euro.format(g.totaal)}">
+        <title>${esc(tip)}</title><rect class="vlak" x="${L + i * bw}" y="${T}" width="${bw}" height="${H - T - O}" rx="4"/>`;
       for (const p of POSTEN) {
         const v = g.posten[p.k];
         if (Math.abs(v) < 1e-6) continue;
@@ -268,6 +297,27 @@ class EnecoDashboardPanel extends HTMLElement {
       if (i % elke === 0) svg += `<text x="${x + w / 2}" y="${H - 8}" text-anchor="middle">${esc(g.label)}</text>`;
     });
     return `<svg viewBox="0 0 ${B} ${H}" role="img" aria-label="Kosten per periode">${svg}</svg>`;
+  }
+
+  _gekozen(groepen) {
+    if (this._selectie && groepen.some((g) => g.sleutel === this._selectie)) return this._selectie;
+    return groepen.length ? groepen[groepen.length - 1].sleutel : null;
+  }
+
+  _detail(groepen) {
+    const g = groepen.find((x) => x.sleutel === this._gekozen(groepen));
+    if (!g) return "";
+    const periode = g.van === g.tot ? "" : `${lang(g.van)} t/m ${lang(g.tot)}`;
+    const rijen = POSTEN.filter((p) => Math.abs(g.posten[p.k]) >= 0.005)
+      .map((p) => `<div class="rij"><span><i style="background:${p.kleur}"></i>${p.naam}</span><span>${euro.format(g.posten[p.k])}</span></div>`).join("");
+    return `<div class="detail" aria-live="polite">
+      <div class="kop"><b>${esc(g.titel)}</b><span>${euro.format(g.totaal)}</span></div>
+      ${periode ? `<div class="sub">${periode}</div>` : ""}
+      <div class="rij"><span>Afname</span><span>${getal(g.afname, 2)} kWh</span></div>
+      <div class="rij"><span>Teruglevering</span><span>${getal(g.terug, 2)} kWh</span></div>
+      ${rijen}
+      <div class="hint">Tik of klik op een staaf voor een andere ${this._weergave === "dag" ? "dag" : this._weergave === "week" ? "week" : "maand"}.</div>
+    </div>`;
   }
 
   _stap(ruw) {

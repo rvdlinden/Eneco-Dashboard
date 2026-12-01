@@ -15,7 +15,8 @@ op afrondingsverschillen na.
 ## Wat je krijgt
 
 - **Zijbalk-paneel** met tegels (vandaag, deze week, deze maand, afrekenperiode tot nu, betaalde
-  termijnen en of je terugkrijgt of bijbetaalt), een grafiek en tabel per dag, week of maand, en de
+  termijnen en of je terugkrijgt of bijbetaalt), een grafiek en tabel per dag, week of maand (tik of klik
+  op een staaf voor de opbouw van die dag, week of maand, ook in de app), en de
   afrekenperiode tot nu **opgebouwd als de jaarnota**: dezelfde secties en regels als op de nota van Eneco.
 - **Sensoren** voor gebruik in je eigen dashboards en automations:
 
