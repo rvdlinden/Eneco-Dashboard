@@ -1,0 +1,132 @@
+{
+  "title": "Eneco Dashboard",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Eneco Dashboard",
+        "description": "Rekent je Eneco-jaarnota (dynamisch contract) na uit de P1-meter en de uurprijzen van Nord Pool. Extra prijsbronnen, eigen tarieven en het paneel stel je later in via Configureren.",
+        "data": {
+          "afname_sensoren": "Meterstand afname (P1, normaal- en daltarief)",
+          "teruglever_sensoren": "Meterstand teruglevering (P1, normaal- en daltarief)",
+          "nordpool_entry": "Nord Pool-koppeling",
+          "gebied": "Nord Pool-gebied",
+          "afrekendag": "Afrekendatum: dag",
+          "afrekenmaand": "Afrekendatum: maand",
+          "termijnbedrag": "Termijnbedrag per maand",
+          "systeembeheerder": "Systeembeheerder (netbeheerder)"
+        },
+        "data_description": {
+          "afname_sensoren": "De totaalstanden van je slimme meter, bijvoorbeeld afname tarief 1 en tarief 2.",
+          "teruglever_sensoren": "Laat leeg als je niet teruglevert.",
+          "gebied": "NL voor Nederland.",
+          "afrekendag": "De dag waarop je jaarnota-periode begint (staat op je jaarnota), bijvoorbeeld 19 voor 19 mei.",
+          "termijnbedrag": "Wat je maandelijks aan Eneco betaalt. Wordt gebruikt om te laten zien of je terugkrijgt of bijbetaalt.",
+          "systeembeheerder": "Kies Eigen als je netbeheerder niet in de lijst staat en vul hieronder de jaarbedragen in."
+        }
+      }
+    },
+    "error": {
+      "geen_sensoren": "Kies minstens één afname-sensor.",
+      "dubbele_sensor": "Een sensor kan niet zowel afname als teruglevering zijn."
+    },
+    "abort": {
+      "single_instance_allowed": "Eneco Dashboard is al ingesteld."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Eneco Dashboard",
+        "description": "Wijzigingen gelden direct; de hele afrekenperiode wordt opnieuw berekend.",
+        "data": {
+          "afname_sensoren": "Meterstand afname (P1, normaal- en daltarief)",
+          "teruglever_sensoren": "Meterstand teruglevering (P1, normaal- en daltarief)",
+          "nordpool_entry": "Nord Pool-koppeling",
+          "gebied": "Nord Pool-gebied",
+          "afrekendag": "Afrekendatum: dag",
+          "afrekenmaand": "Afrekendatum: maand",
+          "termijnbedrag": "Termijnbedrag per maand",
+          "systeembeheerder": "Systeembeheerder (netbeheerder)",
+          "eigen_systeembeheer": "Eigen systeembeheerkosten per jaar",
+          "energyzero_entry": "EnergyZero-koppeling (oudere prijzen)",
+          "prijs_sensor": "Prijs-sensor met historie (oudere prijzen)",
+          "prijs_sensor_soort": "Wat geeft de prijs-sensor?",
+          "tarieven_aanvulling": "Eigen tarieven (aanvulling op het tarievenbestand)",
+          "sidebar_title": "Titel in de zijbalk",
+          "sidebar_icon": "Icoon",
+          "require_admin": "Alleen zichtbaar voor beheerders"
+        },
+        "data_description": {
+          "afname_sensoren": "De totaalstanden van je slimme meter, bijvoorbeeld afname tarief 1 en tarief 2.",
+          "teruglever_sensoren": "Laat leeg als je niet teruglevert.",
+          "gebied": "NL voor Nederland.",
+          "afrekendag": "De dag waarop je jaarnota-periode begint (staat op je jaarnota), bijvoorbeeld 19 voor 19 mei.",
+          "termijnbedrag": "Wat je maandelijks aan Eneco betaalt. Wordt gebruikt om te laten zien of je terugkrijgt of bijbetaalt.",
+          "systeembeheerder": "Kies Eigen als je netbeheerder niet in de lijst staat en vul hieronder de jaarbedragen in.",
+          "eigen_systeembeheer": "Per regel jaar: bedrag incl. btw, bijvoorbeeld 2026: 476,76",
+          "energyzero_entry": "De Nord Pool-actie geeft alleen prijzen van de afgelopen twee maanden. Voor oudere dagen kun je de EnergyZero-integratie (gratis, geen account) toevoegen.",
+          "prijs_sensor": "Een bestaande sensor met uurprijzen in de statistieken, als alternatief voor EnergyZero.",
+          "prijs_sensor_soort": "Bij 'Eneco all-in' worden inkoopvergoeding en energiebelasting uit het tarievenbestand eraf gehaald.",
+          "tarieven_aanvulling": "Zelfde opbouw als tarieven.json, bijvoorbeeld een nieuwe inkoopvergoeding met ingangsdatum. Zie de README."
+        }
+      }
+    },
+    "error": {
+      "geen_sensoren": "Kies minstens één afname-sensor.",
+      "dubbele_sensor": "Een sensor kan niet zowel afname als teruglevering zijn."
+    }
+  },
+  "selector": {
+    "maand": {
+      "options": {
+        "1": "januari",
+        "2": "februari",
+        "3": "maart",
+        "4": "april",
+        "5": "mei",
+        "6": "juni",
+        "7": "juli",
+        "8": "augustus",
+        "9": "september",
+        "10": "oktober",
+        "11": "november",
+        "12": "december"
+      }
+    },
+    "systeembeheerder": {
+      "options": {
+        "stedin_3x25": "Stedin t/m 3x25 A",
+        "eigen": "Eigen tarief"
+      }
+    },
+    "prijs_sensor_soort": {
+      "options": {
+        "markt_excl_btw": "Marktprijs excl. btw (EUR/kWh)",
+        "markt_incl_btw": "Marktprijs incl. btw (EUR/kWh)",
+        "eneco_all_in": "Eneco all-in (markt incl. btw + inkoopvergoeding + energiebelasting)"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "kosten_vandaag": {
+        "name": "Kosten vandaag"
+      },
+      "kosten_deze_week": {
+        "name": "Kosten deze week"
+      },
+      "kosten_deze_maand": {
+        "name": "Kosten deze maand"
+      },
+      "kosten_afrekenperiode": {
+        "name": "Kosten afrekenperiode"
+      },
+      "termijnen_betaald": {
+        "name": "Termijnen betaald"
+      },
+      "verwacht_resultaat": {
+        "name": "Verwacht resultaat jaarnota"
+      }
+    }
+  }
+}

@@ -1,0 +1,132 @@
+{
+  "title": "Eneco Dashboard",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Eneco Dashboard",
+        "description": "Recalculates your Eneco annual statement (dynamic contract) from the P1 meter and Nord Pool hourly prices. Extra price sources, your own tariffs and the panel can be set later via Configure.",
+        "data": {
+          "afname_sensoren": "Meter reading consumption (P1, normal and low tariff)",
+          "teruglever_sensoren": "Meter reading return delivery (P1, normal and low tariff)",
+          "nordpool_entry": "Nord Pool integration",
+          "gebied": "Nord Pool area",
+          "afrekendag": "Billing date: day",
+          "afrekenmaand": "Billing date: month",
+          "termijnbedrag": "Monthly instalment",
+          "systeembeheerder": "Grid operator"
+        },
+        "data_description": {
+          "afname_sensoren": "The total readings of your smart meter, e.g. consumption tariff 1 and tariff 2.",
+          "teruglever_sensoren": "Leave empty if you do not return power.",
+          "gebied": "NL for the Netherlands.",
+          "afrekendag": "The day your annual statement period starts (see your statement), e.g. 19 for 19 May.",
+          "termijnbedrag": "What you pay Eneco each month. Used to show whether you get money back or pay extra.",
+          "systeembeheerder": "Choose Own if your grid operator is not listed and enter the yearly amounts below."
+        }
+      }
+    },
+    "error": {
+      "geen_sensoren": "Choose at least one consumption sensor.",
+      "dubbele_sensor": "A sensor cannot be both consumption and return delivery."
+    },
+    "abort": {
+      "single_instance_allowed": "Eneco Dashboard is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Eneco Dashboard",
+        "description": "Changes apply immediately; the whole billing period is recalculated.",
+        "data": {
+          "afname_sensoren": "Meter reading consumption (P1, normal and low tariff)",
+          "teruglever_sensoren": "Meter reading return delivery (P1, normal and low tariff)",
+          "nordpool_entry": "Nord Pool integration",
+          "gebied": "Nord Pool area",
+          "afrekendag": "Billing date: day",
+          "afrekenmaand": "Billing date: month",
+          "termijnbedrag": "Monthly instalment",
+          "systeembeheerder": "Grid operator",
+          "eigen_systeembeheer": "Own grid operator costs per year",
+          "energyzero_entry": "EnergyZero integration (older prices)",
+          "prijs_sensor": "Price sensor with history (older prices)",
+          "prijs_sensor_soort": "What does the price sensor contain?",
+          "tarieven_aanvulling": "Own tariffs (addition to the tariff file)",
+          "sidebar_title": "Sidebar title",
+          "sidebar_icon": "Icon",
+          "require_admin": "Visible to administrators only"
+        },
+        "data_description": {
+          "afname_sensoren": "The total readings of your smart meter, e.g. consumption tariff 1 and tariff 2.",
+          "teruglever_sensoren": "Leave empty if you do not return power.",
+          "gebied": "NL for the Netherlands.",
+          "afrekendag": "The day your annual statement period starts (see your statement), e.g. 19 for 19 May.",
+          "termijnbedrag": "What you pay Eneco each month. Used to show whether you get money back or pay extra.",
+          "systeembeheerder": "Choose Own if your grid operator is not listed and enter the yearly amounts below.",
+          "eigen_systeembeheer": "One per line, year: amount incl. VAT, e.g. 2026: 476.76",
+          "energyzero_entry": "The Nord Pool action only returns prices for the last two months. For older days add the EnergyZero integration (free, no account).",
+          "prijs_sensor": "An existing sensor with hourly prices in the statistics, as an alternative to EnergyZero.",
+          "prijs_sensor_soort": "For 'Eneco all-in' the purchase fee and energy tax from the tariff file are subtracted.",
+          "tarieven_aanvulling": "Same structure as tarieven.json, e.g. a new purchase fee with a start date. See the README."
+        }
+      }
+    },
+    "error": {
+      "geen_sensoren": "Choose at least one consumption sensor.",
+      "dubbele_sensor": "A sensor cannot be both consumption and return delivery."
+    }
+  },
+  "selector": {
+    "maand": {
+      "options": {
+        "1": "January",
+        "2": "February",
+        "3": "March",
+        "4": "April",
+        "5": "May",
+        "6": "June",
+        "7": "July",
+        "8": "August",
+        "9": "September",
+        "10": "October",
+        "11": "November",
+        "12": "December"
+      }
+    },
+    "systeembeheerder": {
+      "options": {
+        "stedin_3x25": "Stedin up to 3x25 A",
+        "eigen": "Own tariff"
+      }
+    },
+    "prijs_sensor_soort": {
+      "options": {
+        "markt_excl_btw": "Market price excl. VAT (EUR/kWh)",
+        "markt_incl_btw": "Market price incl. VAT (EUR/kWh)",
+        "eneco_all_in": "Eneco all-in (market incl. VAT + purchase fee + energy tax)"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "kosten_vandaag": {
+        "name": "Costs today"
+      },
+      "kosten_deze_week": {
+        "name": "Costs this week"
+      },
+      "kosten_deze_maand": {
+        "name": "Costs this month"
+      },
+      "kosten_afrekenperiode": {
+        "name": "Costs billing period"
+      },
+      "termijnen_betaald": {
+        "name": "Instalments paid"
+      },
+      "verwacht_resultaat": {
+        "name": "Expected statement result"
+      }
+    }
+  }
+}
