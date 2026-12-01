@@ -1,0 +1,146 @@
+# Eneco Dashboard voor Home Assistant
+
+Inzicht in wat je stroom bij een **Eneco dynamisch contract** echt kost: per dag, per week, per maand
+en over je eigen **afrekenperiode** (bijvoorbeeld 19 mei t/m 18 mei), inclusief marktprijs,
+inkoop- en verkoopvergoeding, energiebelasting, salderen, vaste leveringskosten, systeembeheerkosten
+en de vermindering energiebelasting.
+
+Het doel: als je jaarnota van Eneco binnenkomt, leg je hem naast het dashboard en kloppen de bedragen
+op afrondingsverschillen na.
+
+![Eneco Dashboard](docs/screenshot.png)
+
+*De screenshot gebruikt verzonnen verbruikscijfers.*
+
+## Wat je krijgt
+
+- **Zijbalk-paneel** met tegels (vandaag, deze week, deze maand, afrekenperiode tot nu, betaalde
+  termijnen en of je terugkrijgt of bijbetaalt), een grafiek en tabel per dag, week of maand, en de
+  afrekenperiode tot nu **opgebouwd als de jaarnota**: dezelfde secties en regels als op de nota van Eneco.
+- **Sensoren** voor gebruik in je eigen dashboards en automations:
+
+  | Sensor | Betekenis |
+  |---|---|
+  | `sensor.eneco_dashboard_kosten_vandaag` | kosten vandaag tot nu |
+  | `sensor.eneco_dashboard_kosten_deze_week` | kosten deze week (ma–zo) |
+  | `sensor.eneco_dashboard_kosten_deze_maand` | kosten deze maand |
+  | `sensor.eneco_dashboard_kosten_afrekenperiode` | afrekenperiode tot nu, zoals de jaarnota |
+  | `sensor.eneco_dashboard_termijnen_betaald` | betaalde termijnbedragen in deze periode |
+  | `sensor.eneco_dashboard_verwacht_resultaat` | positief = je krijgt terug, negatief = je betaalt bij |
+
+## Hoe er gerekend wordt
+
+De integratie bouwt de jaarnota na zoals Eneco hem opstelt (gecontroleerd tegen echte jaarnota's):
+
+| Regel op de nota | Berekening |
+|---|---|
+| Verbruik stroom | afname per uur × marktprijs incl. btw (bruto) |
+| Terugleververgoeding | teruglevering per uur × marktprijs incl. btw (bruto) |
+| Inkoopvergoeding | tot 1-1-2027 alleen over **gesaldeerde** kWh, daarna over alle afname |
+| Verkoopvergoeding | tot 1-1-2027 alleen over **netto** teruglevering, daarna over alle teruglevering |
+| Energiebelasting | tot 1-1-2027 alleen over gesaldeerde kWh, daarna over alle afname |
+| Vaste leveringskosten | maanden × maandtarief |
+| Systeembeheerkosten | dagen × jaarbedrag / dagen in het jaar, per kalenderjaar |
+| Vermindering energiebelasting | deel van het jaar × jaarbedrag, per kalenderjaar |
+
+**Salderen (t/m 31-12-2026):** per maand wordt teruglevering van afname afgetrokken. Een maand met
+een overschot geeft dat overschot aan de oudste maanden die nog netto verbruik hebben. Wat daarna
+overblijft is netto teruglevering. Vanaf 1 januari 2027 stopt de salderingsregeling; dat zit in het
+tarievenbestand (`saldering_tot`), dus er hoeft op nieuwjaarsnacht niets te gebeuren.
+
+**Altijd opnieuw berekend:** elke 15 minuten wordt de hele afrekenperiode opnieuw doorgerekend uit de
+statistieken van je P1-meter. Pas je een tarief aan, ook met terugwerkende kracht, dan klopt de hele
+periode direct weer.
+
+**Dagoverzicht en nota:** de dag-, week- en maandoverzichten rekenen teruglevering tijdens het
+salderen tegen het volledige uurtarief (zo legt Eneco het uit). De nota-weergave verdeelt overschotten
+oudste-eerst en rondt af op hele kWh. Het verschil tussen beide staat onder de nota.
+
+## Installatie
+
+1. Voeg in HACS deze repository toe als *Custom repository* (type *Integration*):
+   `https://github.com/rvdlinden/Eneco-Dashboard`
+2. Installeer **Eneco Dashboard** en herstart Home Assistant.
+3. Zorg dat de kernintegratie **Nord Pool** is ingesteld (gebied NL, valuta EUR).
+4. Ga naar *Instellingen → Apparaten en diensten → Integratie toevoegen → Eneco Dashboard*.
+
+### Instellen
+
+| Veld | Wat vul je in |
+|---|---|
+| Meterstand afname | de totaalstanden van je slimme meter (P1), normaal- en daltarief |
+| Meterstand teruglevering | idem voor teruglevering (leeg als je niet teruglevert) |
+| Nord Pool-koppeling en gebied | je Nord Pool-integratie, gebied `NL` |
+| Afrekendatum dag en maand | de begindatum van je jaarnota-periode (staat op je jaarnota) |
+| Termijnbedrag | wat je per maand aan Eneco betaalt |
+| Systeembeheerder | je netbeheerder; staat hij er niet bij, kies *Eigen tarief* |
+
+Via **Configureren** stel je daarna extra prijsbronnen, eigen tarieven en het paneel in.
+
+### Prijzen van langer geleden
+
+De Nord Pool-actie levert alleen prijzen van **de afgelopen twee maanden**. Opgehaalde prijzen worden
+bewaard, dus vanaf het moment van installeren raakt er niets meer kwijt. Begon je afrekenperiode
+eerder, voeg dan een van deze bronnen toe via *Configureren*:
+
+- **EnergyZero** (kernintegratie, gratis, geen account): kies de koppeling bij *EnergyZero-koppeling*.
+  De integratie vraagt daar oudere dagen op; levert EnergyZero ze niet, gebruik dan een prijs-sensor.
+- **Een bestaande prijs-sensor** met statistieken, bijvoorbeeld een template-sensor die je al had.
+  Geef aan wat de sensor bevat: marktprijs excl. btw, marktprijs incl. btw, of de Eneco all-in prijs
+  (dan worden inkoopvergoeding en energiebelasting uit het tarievenbestand eraf gehaald).
+
+Het paneel meldt hoeveel uren met verbruik nog geen prijs hebben.
+
+## Tarieven
+
+De tarieven staan in [`tarieven.json`](custom_components/eneco_dashboard/tarieven.json): openbare
+bedragen inclusief btw, met ingangsdatum. Elke regel geldt tot de volgende.
+
+Verandert er een tarief voordat deze repo is bijgewerkt, voeg het dan zelf toe via *Configureren →
+Eigen tarieven*. Dat gebruikt dezelfde opbouw; een regel met dezelfde ingangsdatum vervangt de
+bestaande. Bijvoorbeeld een nieuwe inkoop- en verkoopvergoeding per 1 april 2027:
+
+```yaml
+eneco_dynamisch:
+  inkoopvergoeding:
+    - vanaf: "2027-04-01"
+      tarief: 0.01000
+  verkoopvergoeding:
+    - vanaf: "2027-04-01"
+      tarief: 0.02000
+```
+
+Of de energiebelasting en vermindering van een nieuw jaar:
+
+```yaml
+energiebelasting:
+  "2028":
+    tarief: 0.10000
+    vermindering: 600.00
+```
+
+Systeembeheerkosten van een netbeheerder die niet in de lijst staat vul je in als jaarbedragen incl.
+btw, één per regel: `2026: 476,76`.
+
+> De tarieven voor 2027 (energiebelasting € 0,1065 en vermindering € 628,69) zijn de verwachting van
+> december 2026. Controleer ze in januari en pas ze zo nodig aan.
+
+## Beperkingen
+
+- Alleen voor het **dynamische stroomcontract** van Eneco. Gas en vaste contracten worden niet berekend.
+- Energiebelasting rekent met het tarief tot 10.000 kWh per jaar (voor huishoudens is dat één tarief).
+- Kortingen zoals HappyPower staan niet in de berekening; ze zijn meestal een paar cent.
+- Eneco rekent met meterstanden in hele kWh en rondt tarieven af op 5 decimalen. Verschillen van
+  enkele centen tot een paar euro over een heel jaar zijn daardoor normaal.
+- De verbruiksperiode op de jaarnota loopt van meteropname tot meteropname. Die datum kan een paar
+  dagen afwijken van je afrekendatum.
+
+## Ontwikkeling
+
+```bash
+pip install -r requirements_test.txt
+pytest -q
+```
+
+De rekenmodule (`engine.py`) is puur Python en los te testen. De integratietests draaien met
+`pytest-homeassistant-custom-component`.

@@ -1,0 +1,336 @@
+/* =====================================================================
+ * Eneco Dashboard: zijbalk-paneel voor Home Assistant
+ * Kosten van een Eneco dynamisch stroomcontract per dag, week, maand en
+ * afrekenperiode, plus de afrekenperiode tot nu opgebouwd als de jaarnota.
+ * Alle data komt van de integratie via de websocket (eneco_dashboard/data).
+ * ===================================================================== */
+
+const POSTEN = [
+  { k: "levering", naam: "Stroom (marktprijs)", kleur: "#e8590c" },
+  { k: "teruglevering", naam: "Teruglevering (marktprijs)", kleur: "#2f9e44" },
+  { k: "inkoopvergoeding", naam: "Inkoopvergoeding", kleur: "#f59f00" },
+  { k: "verkoopvergoeding", naam: "Verkoopvergoeding", kleur: "#ae3ec9" },
+  { k: "energiebelasting", naam: "Energiebelasting", kleur: "#1c7ed6" },
+  { k: "vast", naam: "Vaste kosten", kleur: "#868e96" },
+  { k: "vermindering", naam: "Vermindering energiebelasting", kleur: "#66a80f" },
+];
+const MAANDEN = ["januari", "februari", "maart", "april", "mei", "juni", "juli",
+  "augustus", "september", "oktober", "november", "december"];
+const VERVERS_MS = 5 * 60 * 1000;
+
+const euro = new Intl.NumberFormat("nl-NL", { style: "currency", currency: "EUR" });
+const euro5 = new Intl.NumberFormat("nl-NL", { style: "currency", currency: "EUR", minimumFractionDigits: 5, maximumFractionDigits: 5 });
+const getal = (n, d = 0) => new Intl.NumberFormat("nl-NL", { minimumFractionDigits: d, maximumFractionDigits: d }).format(n);
+
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const datum = (iso) => { const [j, m, d] = iso.slice(0, 10).split("-").map(Number); return new Date(j, m - 1, d); };
+const isoDag = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const kort = (iso) => { const d = datum(iso); return `${d.getDate()} ${MAANDEN[d.getMonth()].slice(0, 3)}`; };
+const lang = (iso) => { const d = datum(iso); return `${d.getDate()} ${MAANDEN[d.getMonth()]} ${d.getFullYear()}`; };
+const nlDatum = (iso) => { const d = datum(iso); return `${String(d.getDate()).padStart(2, "0")}-${String(d.getMonth() + 1).padStart(2, "0")}-${d.getFullYear()}`; };
+const dagErvoor = (iso) => { const d = datum(iso); d.setDate(d.getDate() - 1); return isoDag(d); };
+
+function isoWeek(d) {
+  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  const dag = t.getUTCDay() || 7;
+  t.setUTCDate(t.getUTCDate() + 4 - dag);
+  const jaarStart = new Date(Date.UTC(t.getUTCFullYear(), 0, 1));
+  return [t.getUTCFullYear(), Math.ceil(((t - jaarStart) / 86400000 + 1) / 7)];
+}
+
+function postenVan(dag) {
+  const p = dag.posten;
+  return {
+    levering: p.levering, teruglevering: p.teruglevering, inkoopvergoeding: p.inkoopvergoeding,
+    verkoopvergoeding: p.verkoopvergoeding, energiebelasting: p.energiebelasting,
+    vast: p.vaste_levering + p.systeembeheer, vermindering: p.vermindering,
+  };
+}
+
+function groepeer(dagen, sleutel, label) {
+  const groepen = new Map();
+  for (const dag of dagen) {
+    const k = sleutel(dag);
+    if (!groepen.has(k)) {
+      groepen.set(k, { sleutel: k, label: label(dag), van: dag.datum, tot: dag.datum, totaal: 0, afname: 0, terug: 0,
+        posten: Object.fromEntries(POSTEN.map((p) => [p.k, 0])) });
+    }
+    const g = groepen.get(k);
+    g.tot = dag.datum;
+    g.totaal += dag.totaal;
+    g.afname += dag.afname;
+    g.terug += dag.terug;
+    const p = postenVan(dag);
+    for (const k2 of Object.keys(p)) g.posten[k2] += p[k2];
+  }
+  return [...groepen.values()];
+}
+
+const CSS = `
+:host{display:block;min-height:100%;background:var(--primary-background-color);color:var(--primary-text-color);
+  font-family:var(--paper-font-body1_-_font-family, Roboto, sans-serif)}
+.balk{display:flex;align-items:center;gap:8px;height:56px;padding:0 12px;background:var(--app-header-background-color, var(--primary-color));
+  color:var(--app-header-text-color, #fff);position:sticky;top:0;z-index:2}
+.balk h1{font-size:20px;font-weight:400;margin:0;flex:1}
+.balk button{background:none;border:1px solid currentColor;color:inherit;border-radius:16px;padding:4px 12px;cursor:pointer;font:inherit}
+main{max-width:1200px;margin:0 auto;padding:16px;display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+main>*{min-width:0}
+.kaart{background:var(--card-background-color);border-radius:var(--ha-card-border-radius,12px);box-shadow:var(--ha-card-box-shadow,none);
+  border:1px solid var(--divider-color);padding:16px}
+.kaart h2{font-size:16px;font-weight:500;margin:0 0 12px}
+.sub{color:var(--secondary-text-color);font-size:13px}
+.tegels{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.tegel{background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:12px;padding:12px 14px}
+.tegel .naam{font-size:13px;color:var(--secondary-text-color)}
+.tegel .waarde{font-size:24px;font-weight:500;margin-top:4px;font-variant-numeric:tabular-nums}
+.tegel .extra{font-size:12px;color:var(--secondary-text-color);margin-top:2px}
+.tegel.terug .waarde{color:var(--success-color,#2f9e44)} .tegel.bij .waarde{color:var(--error-color,#c92a2a)}
+.knoppen{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:12px}
+.knoppen button{border:1px solid var(--divider-color);background:none;color:var(--primary-text-color);border-radius:16px;padding:4px 12px;cursor:pointer;font:inherit}
+.knoppen button.actief{background:var(--primary-color);border-color:var(--primary-color);color:var(--text-primary-color,#fff)}
+.knoppen .nav{margin-left:auto;display:flex;align-items:center;gap:6px;white-space:nowrap}
+svg{width:100%;height:auto;display:block}
+svg text{fill:var(--secondary-text-color);font-size:11px}
+.legenda{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;margin-top:8px;color:var(--secondary-text-color)}
+.legenda i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+.tabel{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
+th,td{padding:6px 8px;border-bottom:1px solid var(--divider-color);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{font-weight:500;color:var(--secondary-text-color)}
+tr.som td{font-weight:500;border-top:2px solid var(--divider-color)}
+.nota h3{font-size:14px;font-weight:500;margin:16px 0 4px}
+.nota td.oms{white-space:normal;text-align:left}
+.melding{border-left:4px solid var(--warning-color,#f59f00);padding:8px 12px;background:var(--secondary-background-color);border-radius:4px;font-size:13px}
+.uitleg{font-size:13px;color:var(--secondary-text-color);line-height:1.5}
+details summary{cursor:pointer;font-weight:500}
+`;
+
+class EnecoDashboardPanel extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this._data = null;
+    this._fout = null;
+    this._weergave = "maand";
+    this._maand = null;   // geselecteerde maand (YYYY-MM) in de dagweergave
+    this._bezig = false;
+  }
+
+  set hass(h) {
+    const eerste = !this._hass;
+    this._hass = h;
+    if (this._menu) this._menu.hass = h;
+    if (eerste) this._laad(false);
+  }
+
+  set narrow(n) { this._narrow = n; if (this._menu) this._menu.narrow = n; }
+  set panel(p) { this._panel = p; }
+
+  connectedCallback() {
+    this._timer = setInterval(() => this._laad(false), VERVERS_MS);
+    if (this._hass && !this._data) this._laad(false);
+  }
+
+  disconnectedCallback() { clearInterval(this._timer); }
+
+  async _laad(vernieuwen) {
+    if (!this._hass || this._bezig) return;
+    this._bezig = true;
+    this._teken();
+    try {
+      this._data = await this._hass.callWS({ type: "eneco_dashboard/data", vernieuwen });
+      this._fout = null;
+    } catch (err) {
+      this._fout = err?.message || String(err);
+    }
+    this._bezig = false;
+    this._teken();
+  }
+
+  /* ------------------------------------------------------------ tekenen */
+
+  _teken() {
+    const root = this.shadowRoot;
+    if (!root.querySelector(".balk")) {
+      root.innerHTML = `<style>${CSS}</style><div class="balk"><span class="menu"></span><h1>Eneco</h1>
+        <button class="ververs">Vernieuwen</button></div><main></main>`;
+      this._menu = document.createElement("ha-menu-button");
+      this._menu.hass = this._hass;
+      this._menu.narrow = this._narrow;
+      root.querySelector(".menu").appendChild(this._menu);
+      root.querySelector(".ververs").addEventListener("click", () => this._laad(true));
+    }
+    root.querySelector(".ververs").textContent = this._bezig ? "Bezig…" : "Vernieuwen";
+    const main = root.querySelector("main");
+    if (this._fout) { main.innerHTML = `<div class="kaart melding">Kon de gegevens niet ophalen: ${esc(this._fout)}</div>`; return; }
+    if (!this._data || !this._data.dagen) { main.innerHTML = `<div class="kaart">Gegevens laden…</div>`; return; }
+    main.innerHTML = this._kop() + this._tegels() + this._grafiekKaart() + this._nota() + this._kwaliteit() + this._toelichting();
+    main.querySelectorAll("[data-weergave]").forEach((b) => b.addEventListener("click", () => { this._weergave = b.dataset.weergave; this._teken(); }));
+    main.querySelectorAll("[data-maand]").forEach((b) => b.addEventListener("click", () => { this._maand = b.dataset.maand; this._teken(); }));
+  }
+
+  _kop() {
+    const p = this._data.periode;
+    const bijgewerkt = this._data.bijgewerkt ? new Date(this._data.bijgewerkt).toLocaleString("nl-NL", { dateStyle: "short", timeStyle: "short" }) : "";
+    const v = this._data.verbruik;
+    return `<div class="kaart"><h2>Afrekenperiode ${lang(p.begin)} t/m ${lang(dagErvoor(p.eind))}</h2>
+      <div class="sub">Bijgewerkt ${esc(bijgewerkt)} · afname ${getal(v.afname_kwh)} kWh · teruglevering ${getal(v.terug_kwh)} kWh
+      · systeembeheer: ${esc(this._data.systeembeheerder || "")}</div></div>`;
+  }
+
+  _tegels() {
+    const dagen = this._data.dagen;
+    const vandaag = isoDag(new Date());
+    const [wj, wn] = isoWeek(new Date());
+    const maand = vandaag.slice(0, 7);
+    const som = (f) => dagen.filter(f).reduce((s, d) => s + d.totaal, 0);
+    const t = this._data.termijnen;
+    const res = this._data.resultaat;
+    const tegel = (naam, waarde, extra = "", klasse = "") =>
+      `<div class="tegel ${klasse}"><div class="naam">${naam}</div><div class="waarde">${waarde}</div><div class="extra">${extra}</div></div>`;
+    return `<div class="tegels">
+      ${tegel("Vandaag", euro.format(som((d) => d.datum === vandaag)), "tot nu")}
+      ${tegel("Deze week", euro.format(som((d) => { const [j, n] = isoWeek(datum(d.datum)); return j === wj && n === wn; })), `week ${wn}`)}
+      ${tegel("Deze maand", euro.format(som((d) => d.datum.startsWith(maand))), MAANDEN[new Date().getMonth()])}
+      ${tegel("Afrekenperiode tot nu", euro.format(this._data.nota.totaal), "zoals de jaarnota")}
+      ${tegel("Termijnen betaald", euro.format(t.betaald), `${t.aantal} × ${euro.format(t.bedrag)}`)}
+      ${tegel(res >= 0 ? "Je krijgt terug" : "Je betaalt bij", euro.format(Math.abs(res)), "als de periode nu zou eindigen", res >= 0 ? "terug" : "bij")}
+    </div>`;
+  }
+
+  _groepen() {
+    const dagen = this._data.dagen;
+    if (this._weergave === "dag") {
+      const maanden = [...new Set(dagen.map((d) => d.datum.slice(0, 7)))];
+      if (!this._maand || !maanden.includes(this._maand)) this._maand = maanden[maanden.length - 1];
+      const selectie = dagen.filter((d) => d.datum.startsWith(this._maand));
+      return { maanden, groepen: groepeer(selectie, (d) => d.datum, (d) => kort(d.datum)) };
+    }
+    if (this._weergave === "week") {
+      return { groepen: groepeer(dagen, (d) => isoWeek(datum(d.datum)).join("-"), (d) => `wk ${isoWeek(datum(d.datum))[1]}`) };
+    }
+    return { groepen: groepeer(dagen, (d) => d.datum.slice(0, 7), (d) => { const x = datum(d.datum); return `${MAANDEN[x.getMonth()].slice(0, 3)} ${String(x.getFullYear()).slice(2)}`; }) };
+  }
+
+  _grafiekKaart() {
+    const { maanden, groepen } = this._groepen();
+    const knop = (w, naam) => `<button data-weergave="${w}" class="${this._weergave === w ? "actief" : ""}">${naam}</button>`;
+    let nav = "";
+    if (maanden) {
+      const i = maanden.indexOf(this._maand);
+      const naamMaand = (m) => `${MAANDEN[Number(m.slice(5)) - 1]} ${m.slice(0, 4)}`;
+      nav = `<span class="nav">
+        ${i > 0 ? `<button data-maand="${maanden[i - 1]}">‹</button>` : ""}
+        <span>${naamMaand(this._maand)}</span>
+        ${i < maanden.length - 1 ? `<button data-maand="${maanden[i + 1]}">›</button>` : ""}</span>`;
+    }
+    return `<div class="kaart"><div class="knoppen">${knop("dag", "Per dag")}${knop("week", "Per week")}${knop("maand", "Per maand")}${nav}</div>
+      ${this._grafiek(groepen)}
+      <div class="legenda">${POSTEN.map((p) => `<span><i style="background:${p.kleur}"></i>${p.naam}</span>`).join("")}
+        <span><i style="background:var(--primary-text-color)"></i>Totaal</span></div>
+      ${this._tabel(groepen)}</div>`;
+  }
+
+  _grafiek(groepen) {
+    if (!groepen.length) return `<div class="sub">Nog geen gegevens in deze periode.</div>`;
+    const B = Math.round(Math.max(340, Math.min(900, (this.clientWidth || 900) - 64))), H = 260, L = 56, R = 8, T = 10, O = 28;
+    let max = 0, min = 0;
+    for (const g of groepen) {
+      let pos = 0, neg = 0;
+      for (const p of POSTEN) { const v = g.posten[p.k]; if (v > 0) pos += v; else neg += v; }
+      max = Math.max(max, pos, g.totaal); min = Math.min(min, neg, g.totaal);
+    }
+    if (max === min) max = min + 1;
+    const stap = this._stap((max - min) / 5);
+    max = Math.ceil(max / stap) * stap; min = Math.floor(min / stap) * stap;
+    const y = (v) => T + (max - v) / (max - min) * (H - T - O);
+    const bw = (B - L - R) / groepen.length;
+    let svg = "";
+    for (let v = min; v <= max + 1e-9; v += stap) {
+      svg += `<line x1="${L}" x2="${B - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--divider-color)" stroke-width="${Math.abs(v) < 1e-9 ? 1.5 : 0.5}"/>
+        <text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${euro.format(v).replace(",00", "")}</text>`;
+    }
+    const elke = Math.ceil(groepen.length / Math.max(4, Math.floor(B / 56)));
+    groepen.forEach((g, i) => {
+      const w = Math.min(bw * 0.7, 48), x = L + i * bw + (bw - w) / 2;
+      let pos = 0, neg = 0;
+      const tip = [`${g.label}: ${euro.format(g.totaal)}`, ...POSTEN.map((p) => `${p.naam}: ${euro.format(g.posten[p.k])}`)].join("\n");
+      svg += `<g><title>${esc(tip)}</title>`;
+      for (const p of POSTEN) {
+        const v = g.posten[p.k];
+        if (Math.abs(v) < 1e-6) continue;
+        const van = v > 0 ? pos : neg, tot = van + v;
+        if (v > 0) pos = tot; else neg = tot;
+        svg += `<rect x="${x}" width="${w}" y="${Math.min(y(van), y(tot))}" height="${Math.max(0.5, Math.abs(y(van) - y(tot)))}" fill="${p.kleur}"/>`;
+      }
+      svg += `<line x1="${x - 2}" x2="${x + w + 2}" y1="${y(g.totaal)}" y2="${y(g.totaal)}" stroke="var(--primary-text-color)" stroke-width="2.5"/></g>`;
+      if (i % elke === 0) svg += `<text x="${x + w / 2}" y="${H - 8}" text-anchor="middle">${esc(g.label)}</text>`;
+    });
+    return `<svg viewBox="0 0 ${B} ${H}" role="img" aria-label="Kosten per periode">${svg}</svg>`;
+  }
+
+  _stap(ruw) {
+    const macht = Math.pow(10, Math.floor(Math.log10(Math.max(ruw, 0.01))));
+    for (const f of [1, 2, 2.5, 5, 10]) if (f * macht >= ruw) return f * macht;
+    return 10 * macht;
+  }
+
+  _tabel(groepen) {
+    const som = groepeer(this._data.dagen.filter((d) => groepen.some((g) => d.datum >= g.van && d.datum <= g.tot)), () => "x", () => "Totaal")[0];
+    const rij = (g, klasse = "") => `<tr class="${klasse}"><td>${esc(g.label)}</td><td>${getal(g.afname, 1)}</td><td>${getal(g.terug, 1)}</td>
+      ${POSTEN.map((p) => `<td>${euro.format(g.posten[p.k])}</td>`).join("")}<td><b>${euro.format(g.totaal)}</b></td></tr>`;
+    return `<div class="tabel"><table><thead><tr><th>Periode</th><th>Afname kWh</th><th>Terug kWh</th>
+      ${POSTEN.map((p) => `<th>${p.naam}</th>`).join("")}<th>Totaal</th></tr></thead>
+      <tbody>${[...groepen].reverse().map((g) => rij(g)).join("")}${som ? rij(som, "som") : ""}</tbody></table></div>`;
+  }
+
+  _nota() {
+    const n = this._data.nota;
+    const t = this._data.termijnen;
+    const regel = (r) => {
+      const aantal = r.eenheid === "kWh" ? `${getal(r.aantal)} kWh` : r.eenheid === "maand" ? `${getal(r.aantal, 3)} maand`
+        : r.eenheid === "jaar" ? `${getal(r.aantal, 3)} jaar` : `${getal(r.aantal, 2)} dagen`;
+      return `<tr><td class="oms">${esc(r.omschrijving)}</td><td>${nlDatum(r.van)} tot ${nlDatum(r.tot)}</td><td>${aantal}</td>
+        <td>× ${euro5.format(r.tarief)}</td><td>${euro.format(r.bedrag)}</td></tr>`;
+    };
+    const secties = n.secties.map((s) => `<h3>${esc(s.naam)}</h3><div class="tabel"><table><tbody>
+      ${s.regels.filter((r) => r.aantal || r.bedrag).map(regel).join("")}
+      <tr class="som"><td colspan="4">Totaal ${esc(s.naam.toLowerCase())}</td><td>${euro.format(s.totaal)}</td></tr></tbody></table></div>`).join("");
+    const res = this._data.resultaat;
+    return `<div class="kaart nota"><details open><summary>Afrekenperiode tot nu, opgebouwd als de jaarnota</summary>
+      ${secties}
+      <div class="tabel"><table><tbody>
+        <tr class="som"><td>Totale kosten (incl. btw)</td><td>${euro.format(n.totaal)}</td></tr>
+        <tr><td>In rekening gebrachte termijnbedragen (${t.aantal} × ${euro.format(t.bedrag)})</td><td>${euro.format(-t.betaald)}</td></tr>
+        <tr class="som"><td>${res >= 0 ? "Teveel betaald, je krijgt terug" : "Te weinig betaald, je betaalt bij"}</td><td>${euro.format(Math.abs(res))}</td></tr>
+      </tbody></table></div>
+      <p class="uitleg">Som van de dagoverzichten: ${euro.format(n.som_dagen)} · verschil met de nota: ${euro.format(n.correctie)}.
+      De dagoverzichten rekenen teruglevering tijdens het salderen tegen het volledige uurtarief. De nota verdeelt overschotten
+      oudste-eerst over de maanden en rondt af op hele kWh, zoals Eneco dat doet.${n.netto_teruglevering_kwh > 0 ? ` Netto teruglevering in de salderingsperiode: ${getal(n.netto_teruglevering_kwh)} kWh.` : ""}</p>
+      </details></div>`;
+  }
+
+  _kwaliteit() {
+    const k = this._data.kwaliteit || {};
+    const meldingen = [];
+    if (k.uren_zonder_prijs) meldingen.push(`${getal(k.uren_zonder_prijs)} uur met verbruik heeft nog geen marktprijs. De Nord Pool-actie geeft alleen prijzen van de afgelopen twee maanden; voeg voor oudere dagen EnergyZero of een prijs-sensor toe via Configureren.`);
+    if (k.dagen_zonder_data?.length) meldingen.push(`Geen meterdata op ${k.dagen_zonder_data.length} dag(en), bijvoorbeeld ${k.dagen_zonder_data.slice(0, 3).map(nlDatum).join(", ")}.`);
+    if (k.ontbrekende_tarieven?.length) meldingen.push(`Ontbrekende tarieven: ${k.ontbrekende_tarieven.slice(0, 5).map(esc).join(", ")}${k.ontbrekende_tarieven.length > 5 ? " …" : ""}.`);
+    return meldingen.map((m) => `<div class="melding">${m}</div>`).join("");
+  }
+
+  _toelichting() {
+    const sal = this._data.saldering_tot;
+    return `<div class="kaart uitleg"><details><summary>Hoe wordt er gerekend?</summary>
+      <p>Afname en teruglevering worden per uur verrekend tegen de marktprijs inclusief btw. Tot ${lang(dagErvoor(sal))} geldt de
+      salderingsregeling: inkoopvergoeding en energiebelasting worden alleen berekend over het netto verbruik, en
+      verkoopvergoeding alleen over netto teruglevering. Daarna gelden ze over alle afname en alle teruglevering.</p>
+      <p>Vaste leveringskosten, systeembeheerkosten en de vermindering energiebelasting tellen per dag mee, per kalenderjaar
+      met het tarief van dat jaar. Het termijnbedrag telt één keer per maand na het begin van de afrekenperiode.</p>
+      <p>Tarieven komen uit het tarievenbestand van de integratie, aangevuld met je eigen tarieven uit de opties. Pas je een
+      tarief aan, dan rekent het dashboard de hele periode opnieuw uit.</p></details></div>`;
+  }
+}
+
+if (!customElements.get("eneco-dashboard-panel")) customElements.define("eneco-dashboard-panel", EnecoDashboardPanel);
