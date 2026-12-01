@@ -307,7 +307,7 @@ class EnecoDashboardPanel extends HTMLElement {
     const gekozenSleutel = this._gekozen(groepen);
     let kader = "";
     groepen.forEach((g, i) => {
-      const w = Math.min(bw * 0.62, 44), x = L + i * bw + (bw - w) / 2, rx = Math.min(w / 2, 9);
+      const w = Math.min(bw * 0.62, 44), x = L + i * bw + (bw - w) / 2;
       let pos = 0, neg = 0, segs = "";
       for (const p of POSTEN) {
         const v = g.posten[p.k];
@@ -319,13 +319,14 @@ class EnecoDashboardPanel extends HTMLElement {
       }
       const top = y(pos), bodem = y(neg);
       const tip = [`${g.titel}: ${euro.format(g.totaal)}`, ...POSTEN.map((p) => `${p.naam}: ${euro.format(g.posten[p.k])}`)].join("\n");
-      // afgeronde uiteinden: knip het positieve en negatieve deel elk af met een afgeronde rechthoek
-      const clip = `<clipPath id="cp-${i}"><rect x="${x}" y="${top}" width="${w}" height="${Math.max(0, y0 - top - 1)}" rx="${rx}"/>
-        <rect x="${x}" y="${y0 + 1}" width="${w}" height="${Math.max(0, bodem - y0 - 1)}" rx="${rx}"/></clipPath>`;
+      // alleen de buitenste boven- en onderkant van de hele staaf licht afronden (vaste verhouding,
+      // zodat smalle en brede staven er hetzelfde uitzien); geen afronding bij de nullijn of tussen posten
+      const rx = Math.min(w * 0.14, 5, (bodem - top) / 2);
+      const clip = `<clipPath id="cp-${i}"><rect x="${x}" y="${top}" width="${w}" height="${Math.max(0, bodem - top)}" rx="${rx}"/></clipPath>`;
       if (g.sleutel === gekozenSleutel) {
         const pad = Math.min(8, (bw - w) / 2 + 2);
         kader = `<rect class="kader" filter="url(#gloed)" x="${x - pad}" y="${Math.min(top, y(g.totaal)) - 8}" width="${w + 2 * pad}"
-          height="${Math.max(bodem, y(g.totaal)) - Math.min(top, y(g.totaal)) + 16}" rx="${rx + pad}"/>`;
+          height="${Math.max(bodem, y(g.totaal)) - Math.min(top, y(g.totaal)) + 16}" rx="${Math.min(w * 0.14, 5) + pad}"/>`;
       }
       staven += `<g class="staaf${g.sleutel === gekozenSleutel ? " gekozen" : ""}" data-sleutel="${esc(g.sleutel)}" role="button" tabindex="0" aria-label="${esc(g.titel)}: ${euro.format(g.totaal)}">
         <title>${esc(tip)}</title><defs>${clip}</defs>
