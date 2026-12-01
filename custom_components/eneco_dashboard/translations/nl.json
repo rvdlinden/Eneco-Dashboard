@@ -27,7 +27,8 @@
     },
     "error": {
       "geen_sensoren": "Kies minstens één afname-sensor.",
-      "dubbele_sensor": "Een sensor kan niet zowel afname als teruglevering zijn."
+      "dubbele_sensor": "Een sensor kan niet zowel afname als teruglevering zijn.",
+      "geen_nordpool": "Kies je Nord Pool-koppeling. Voeg eerst de Nord Pool-integratie toe als je die nog niet hebt."
     },
     "abort": {
       "single_instance_allowed": "Eneco Dashboard is al ingesteld."
@@ -73,7 +74,8 @@
     },
     "error": {
       "geen_sensoren": "Kies minstens één afname-sensor.",
-      "dubbele_sensor": "Een sensor kan niet zowel afname als teruglevering zijn."
+      "dubbele_sensor": "Een sensor kan niet zowel afname als teruglevering zijn.",
+      "geen_nordpool": "Kies je Nord Pool-koppeling. Voeg eerst de Nord Pool-integratie toe als je die nog niet hebt."
     }
   },
   "selector": {

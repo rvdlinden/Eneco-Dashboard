@@ -64,11 +64,15 @@ def _waarde(bron: dict[str, Any], sleutel: str) -> Any:
     return bron.get(sleutel, DEFAULTS[sleutel])
 
 
-def _basis_schema(d: dict[str, Any]) -> dict:
+def _basis_schema(d: dict[str, Any], nordpool: str | None = None) -> dict:
+    # Geen verplicht veld zonder beginwaarde voor de koppelingskeuze: de HA-frontend kan daar geen
+    # startwaarde voor bedenken en tekent dan het hele formulier niet. Daarom optioneel met de
+    # bestaande Nord Pool-koppeling vooraf ingevuld, en de controle bij het opslaan.
+    nordpool = d.get(CONF_NORDPOOL) or nordpool
     return {
         vol.Required(CONF_AFNAME, default=_waarde(d, CONF_AFNAME)): ENERGIE_SENSOREN,
         vol.Required(CONF_TERUG, default=_waarde(d, CONF_TERUG)): ENERGIE_SENSOREN,
-        vol.Required(CONF_NORDPOOL, description={"suggested_value": d.get(CONF_NORDPOOL)}):
+        (vol.Optional(CONF_NORDPOOL, default=nordpool) if nordpool else vol.Optional(CONF_NORDPOOL)):
             ConfigEntrySelector(ConfigEntrySelectorConfig(integration="nordpool")),
         vol.Required(CONF_GEBIED, default=_waarde(d, CONF_GEBIED)): TextSelector(),
         vol.Required(CONF_AFREKENDAG, default=_waarde(d, CONF_AFREKENDAG)): DAG,
@@ -80,7 +84,7 @@ def _basis_schema(d: dict[str, Any]) -> dict:
 
 def _extra_schema(d: dict[str, Any]) -> dict:
     return {
-        vol.Optional(CONF_EIGEN_SYSTEEMBEHEER, description={"suggested_value": d.get(CONF_EIGEN_SYSTEEMBEHEER, "")}):
+        vol.Optional(CONF_EIGEN_SYSTEEMBEHEER, description={"suggested_value": d.get(CONF_EIGEN_SYSTEEMBEHEER) or ""}):
             TextSelector(TextSelectorConfig(multiline=True)),
         vol.Optional(CONF_ENERGYZERO, description={"suggested_value": d.get(CONF_ENERGYZERO)}):
             ConfigEntrySelector(ConfigEntrySelectorConfig(integration="energyzero")),
@@ -99,6 +103,8 @@ def _controleer(invoer: dict[str, Any]) -> dict[str, str]:
     fouten: dict[str, str] = {}
     if not invoer.get(CONF_AFNAME):
         fouten[CONF_AFNAME] = "geen_sensoren"
+    if not invoer.get(CONF_NORDPOOL):
+        fouten[CONF_NORDPOOL] = "geen_nordpool"
     if set(invoer.get(CONF_AFNAME) or []) & set(invoer.get(CONF_TERUG) or []):
         fouten[CONF_TERUG] = "dubbele_sensor"
     return fouten
@@ -111,6 +117,12 @@ def _normaliseer(invoer: dict[str, Any]) -> dict[str, Any]:
     if CONF_AFREKENDAG in uit:
         uit[CONF_AFREKENDAG] = int(uit[CONF_AFREKENDAG])
     return uit
+
+
+def _nordpool_koppeling(flow: ConfigFlow | OptionsFlow) -> str | None:
+    """Het entry-ID van de eerste Nord Pool-koppeling, als die er is."""
+    entries = flow.hass.config_entries.async_entries("nordpool")
+    return entries[0].entry_id if entries else None
 
 
 class EnecoConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -126,7 +138,7 @@ class EnecoConfigFlow(ConfigFlow, domain=DOMAIN):
                 return self.async_create_entry(title="Eneco Dashboard", data=_normaliseer(user_input))
         return self.async_show_form(
             step_id="user",
-            data_schema=vol.Schema(_basis_schema(user_input or {})),
+            data_schema=vol.Schema(_basis_schema(user_input or {}, _nordpool_koppeling(self))),
             errors=fouten,
         )
 
@@ -149,6 +161,6 @@ class EnecoOptionsFlow(OptionsFlow):
             huidig.update(user_input)
         return self.async_show_form(
             step_id="init",
-            data_schema=vol.Schema({**_basis_schema(huidig), **_extra_schema(huidig)}),
+            data_schema=vol.Schema({**_basis_schema(huidig, _nordpool_koppeling(self)), **_extra_schema(huidig)}),
             errors=fouten,
         )

@@ -27,7 +27,8 @@
     },
     "error": {
       "geen_sensoren": "Choose at least one consumption sensor.",
-      "dubbele_sensor": "A sensor cannot be both consumption and return delivery."
+      "dubbele_sensor": "A sensor cannot be both consumption and return delivery.",
+      "geen_nordpool": "Choose your Nord Pool integration. Add the Nord Pool integration first if you do not have it yet."
     },
     "abort": {
       "single_instance_allowed": "Eneco Dashboard is already configured."
@@ -73,7 +74,8 @@
     },
     "error": {
       "geen_sensoren": "Choose at least one consumption sensor.",
-      "dubbele_sensor": "A sensor cannot be both consumption and return delivery."
+      "dubbele_sensor": "A sensor cannot be both consumption and return delivery.",
+      "geen_nordpool": "Choose your Nord Pool integration. Add the Nord Pool integration first if you do not have it yet."
     }
   },
   "selector": {
