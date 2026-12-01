@@ -6,14 +6,15 @@
  * ===================================================================== */
 
 const POSTEN = [
-  { k: "levering", naam: "Stroom (marktprijs)", kleur: "#e8590c" },
-  { k: "teruglevering", naam: "Teruglevering (marktprijs)", kleur: "#2f9e44" },
-  { k: "inkoopvergoeding", naam: "Inkoopvergoeding", kleur: "#f59f00" },
-  { k: "verkoopvergoeding", naam: "Verkoopvergoeding", kleur: "#ae3ec9" },
-  { k: "energiebelasting", naam: "Energiebelasting", kleur: "#1c7ed6" },
-  { k: "vast", naam: "Vaste kosten", kleur: "#868e96" },
-  { k: "vermindering", naam: "Vermindering energiebelasting", kleur: "#66a80f" },
+  { k: "levering", naam: "Stroom (marktprijs)", kleur: "#ff922b", kleur2: "#e8590c" },
+  { k: "teruglevering", naam: "Teruglevering (marktprijs)", kleur: "#38d9a9", kleur2: "#0ca678" },
+  { k: "inkoopvergoeding", naam: "Inkoopvergoeding", kleur: "#ffd43b", kleur2: "#f59f00" },
+  { k: "verkoopvergoeding", naam: "Verkoopvergoeding", kleur: "#e599f7", kleur2: "#ae3ec9" },
+  { k: "energiebelasting", naam: "Energiebelasting", kleur: "#74c0fc", kleur2: "#1c7ed6" },
+  { k: "vast", naam: "Vaste kosten", kleur: "#ced4da", kleur2: "#868e96" },
+  { k: "vermindering", naam: "Vermindering energiebelasting", kleur: "#a9e34b", kleur2: "#5c940d" },
 ];
+const ACCENT = "var(--eneco-accent, #d8f553)";
 const MAANDEN = ["januari", "februari", "maart", "april", "mei", "juni", "juli",
   "augustus", "september", "oktober", "november", "december"];
 const WEEKDAGEN = ["zondag", "maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag"];
@@ -76,24 +77,27 @@ const CSS = `
 .balk button{background:none;border:1px solid currentColor;color:inherit;border-radius:16px;padding:4px 12px;cursor:pointer;font:inherit}
 main{max-width:1200px;margin:0 auto;padding:16px;display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
 main>*{min-width:0}
-.kaart{background:var(--card-background-color);border-radius:var(--ha-card-border-radius,12px);box-shadow:var(--ha-card-box-shadow,none);
+.kaart{background:var(--card-background-color);border-radius:var(--ha-card-border-radius,16px);box-shadow:var(--ha-card-box-shadow,none);
   border:1px solid var(--divider-color);padding:16px}
 .kaart h2{font-size:16px;font-weight:500;margin:0 0 12px}
 .sub{color:var(--secondary-text-color);font-size:13px}
-.tegels{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
-.tegel{background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:12px;padding:12px 14px}
-.tegel .naam{font-size:13px;color:var(--secondary-text-color)}
-.tegel .waarde{font-size:24px;font-weight:500;margin-top:4px;font-variant-numeric:tabular-nums}
+.tegels{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
+.tegel{position:relative;overflow:hidden;background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:16px;padding:14px 16px}
+.tegel::before{content:"";position:absolute;inset:0 auto 0 0;width:4px;background:var(--tint,var(--divider-color))}
+.tegel::after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(120% 90% at 100% 0%,var(--tint,transparent),transparent 60%);opacity:.14}
+.tegel .naam{font-size:13px;color:var(--secondary-text-color);letter-spacing:.2px}
+.tegel .waarde{font-size:26px;font-weight:600;margin-top:6px;font-variant-numeric:tabular-nums;letter-spacing:-.3px}
 .tegel .extra{font-size:12px;color:var(--secondary-text-color);margin-top:2px}
-.tegel.terug .waarde{color:var(--success-color,#2f9e44)} .tegel.bij .waarde{color:var(--error-color,#c92a2a)}
+.tegel.terug .waarde{color:#2fb344} .tegel.bij .waarde{color:#f03e3e}
 .knoppen{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:12px}
-.knoppen button{border:1px solid var(--divider-color);background:none;color:var(--primary-text-color);border-radius:16px;padding:4px 12px;cursor:pointer;font:inherit}
-.knoppen button.actief{background:var(--primary-color);border-color:var(--primary-color);color:var(--text-primary-color,#fff)}
+.knoppen button{border:1px solid var(--divider-color);background:none;color:var(--primary-text-color);border-radius:999px;padding:5px 14px;cursor:pointer;font:inherit;transition:background .2s,border-color .2s}
+.knoppen button.actief{background:${ACCENT};border-color:transparent;color:#1b1b1b;font-weight:500}
 .knoppen .nav{margin-left:auto;display:flex;align-items:center;gap:6px;white-space:nowrap}
 svg{width:100%;height:auto;display:block}
 svg text{fill:var(--secondary-text-color);font-size:11px}
-.legenda{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;margin-top:8px;color:var(--secondary-text-color)}
-.legenda i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+.legenda{display:flex;flex-wrap:wrap;gap:6px 8px;font-size:12px;margin:12px 0 4px;color:var(--secondary-text-color)}
+.legenda span{display:inline-flex;align-items:center;gap:6px;padding:3px 10px 3px 6px;border-radius:999px;background:var(--secondary-background-color)}
+.legenda i{display:inline-block;width:10px;height:10px;border-radius:50%}
 .tabel{overflow-x:auto}
 table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
 th,td{padding:6px 8px;border-bottom:1px solid var(--divider-color);text-align:right;white-space:nowrap}
@@ -107,14 +111,28 @@ tr.som td{font-weight:500;border-top:2px solid var(--divider-color)}
 details summary{cursor:pointer;font-weight:500}
 .staaf{cursor:pointer;outline:none;-webkit-tap-highlight-color:transparent}
 .staaf .vlak{fill:transparent}
-.staaf.gekozen .vlak{fill:var(--primary-color);fill-opacity:.12}
-.staaf:focus-visible .vlak{fill:var(--primary-color);fill-opacity:.2}
-.detail{margin-top:12px;border:1px solid var(--divider-color);border-radius:12px;padding:12px 14px}
+.staaf:hover .seg{filter:brightness(1.12)}
+.staaf:focus-visible .vlak{fill:${ACCENT};fill-opacity:.12}
+.kader{fill:${ACCENT};fill-opacity:.07;stroke:${ACCENT};stroke-width:2}
+.raster{stroke:var(--divider-color);stroke-dasharray:3 5}
+.nul{stroke:${ACCENT};stroke-width:1.5;stroke-opacity:.9}
+.punt{fill:var(--primary-text-color);stroke:var(--card-background-color);stroke-width:2}
+.anim .seg{transform-box:fill-box;animation:groei .6s cubic-bezier(.2,.8,.2,1) both}
+.anim .seg.pos{transform-origin:50% 100%} .anim .seg.neg{transform-origin:50% 0%}
+.anim .punt{animation:verschijn .4s .45s both}
+@keyframes groei{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+@keyframes verschijn{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.anim .seg,.anim .punt{animation:none}}
+tr[data-sleutel]{cursor:pointer} tr.gekozen td{background:color-mix(in srgb,${ACCENT} 14%,transparent)}
+.detail .balk{height:6px;border-radius:3px;margin-top:4px;background:var(--secondary-background-color);overflow:hidden}
+.detail .balk b{display:block;height:100%;border-radius:3px}
+.detail .post{flex:1;min-width:0}
+.detail{max-width:640px;margin-top:12px;border:1px solid var(--divider-color);border-radius:16px;padding:14px 16px;background:linear-gradient(160deg,color-mix(in srgb,${ACCENT} 7%,transparent),transparent 55%)}
 .detail .kop{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:8px}
 .detail .kop b{font-size:15px;font-weight:500}
 .detail .kop span{font-size:18px;font-weight:500;font-variant-numeric:tabular-nums}
 .detail .rij{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-top:1px solid var(--divider-color);font-size:14px;font-variant-numeric:tabular-nums}
-.detail .rij i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.detail .rij i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
 .detail .sub{margin-bottom:4px}
 .detail .hint{font-size:12px;color:var(--secondary-text-color);margin-top:6px}
 `;
@@ -128,6 +146,7 @@ class EnecoDashboardPanel extends HTMLElement {
     this._weergave = "maand";
     this._maand = null;   // geselecteerde maand (YYYY-MM) in de dagweergave
     this._selectie = null; // aangetikte staaf (sleutel van de groep); leeg = meest recente
+    this._animeer = true;  // staven laten groeien bij laden en wisselen van weergave
     this._bezig = false;
   }
 
@@ -180,8 +199,9 @@ class EnecoDashboardPanel extends HTMLElement {
     if (this._fout) { main.innerHTML = `<div class="kaart melding">Kon de gegevens niet ophalen: ${esc(this._fout)}</div>`; return; }
     if (!this._data || !this._data.dagen) { main.innerHTML = `<div class="kaart">Gegevens laden…</div>`; return; }
     main.innerHTML = this._kop() + this._tegels() + this._grafiekKaart() + this._nota() + this._kwaliteit() + this._toelichting();
-    main.querySelectorAll("[data-weergave]").forEach((b) => b.addEventListener("click", () => { this._weergave = b.dataset.weergave; this._selectie = null; this._teken(); }));
-    main.querySelectorAll("[data-maand]").forEach((b) => b.addEventListener("click", () => { this._maand = b.dataset.maand; this._selectie = null; this._teken(); }));
+    main.querySelectorAll("[data-weergave]").forEach((b) => b.addEventListener("click", () => { this._weergave = b.dataset.weergave; this._selectie = null; this._animeer = true; this._teken(); }));
+    main.querySelectorAll("[data-maand]").forEach((b) => b.addEventListener("click", () => { this._maand = b.dataset.maand; this._selectie = null; this._animeer = true; this._teken(); }));
+    this._animeer = false;
     main.querySelectorAll("[data-sleutel]").forEach((el) => {
       const kies = () => {
         const y = window.scrollY;
@@ -212,15 +232,15 @@ class EnecoDashboardPanel extends HTMLElement {
     const som = (f) => dagen.filter(f).reduce((s, d) => s + d.totaal, 0);
     const t = this._data.termijnen;
     const res = this._data.resultaat;
-    const tegel = (naam, waarde, extra = "", klasse = "") =>
-      `<div class="tegel ${klasse}"><div class="naam">${naam}</div><div class="waarde">${waarde}</div><div class="extra">${extra}</div></div>`;
+    const tegel = (naam, waarde, extra = "", klasse = "", tint = "#74c0fc") =>
+      `<div class="tegel ${klasse}" style="--tint:${tint}"><div class="naam">${naam}</div><div class="waarde">${waarde}</div><div class="extra">${extra}</div></div>`;
     return `<div class="tegels">
-      ${tegel("Vandaag", euro.format(som((d) => d.datum === vandaag)), "tot nu")}
-      ${tegel("Deze week", euro.format(som((d) => { const [j, n] = isoWeek(datum(d.datum)); return j === wj && n === wn; })), `week ${wn}`)}
-      ${tegel("Deze maand", euro.format(som((d) => d.datum.startsWith(maand))), MAANDEN[new Date().getMonth()])}
-      ${tegel("Afrekenperiode tot nu", euro.format(this._data.nota.totaal), "zoals de jaarnota")}
-      ${tegel("Termijnen betaald", euro.format(t.betaald), `${t.aantal} × ${euro.format(t.bedrag)}`)}
-      ${tegel(res >= 0 ? "Je krijgt terug" : "Je betaalt bij", euro.format(Math.abs(res)), "als de periode nu zou eindigen", res >= 0 ? "terug" : "bij")}
+      ${tegel("Vandaag", euro.format(som((d) => d.datum === vandaag)), "tot nu", "", "#ff922b")}
+      ${tegel("Deze week", euro.format(som((d) => { const [j, n] = isoWeek(datum(d.datum)); return j === wj && n === wn; })), `week ${wn}`, "", "#ffd43b")}
+      ${tegel("Deze maand", euro.format(som((d) => d.datum.startsWith(maand))), MAANDEN[new Date().getMonth()], "", "#74c0fc")}
+      ${tegel("Afrekenperiode tot nu", euro.format(this._data.nota.totaal), "zoals de jaarnota", "", "#d8f553")}
+      ${tegel("Termijnen betaald", euro.format(t.betaald), `${t.aantal} × ${euro.format(t.bedrag)}`, "", "#ced4da")}
+      ${tegel(res >= 0 ? "Je krijgt terug" : "Je betaalt bij", euro.format(Math.abs(res)), "als de periode nu zou eindigen", res >= 0 ? "terug" : "bij", res >= 0 ? "#51cf66" : "#ff6b6b")}
     </div>`;
   }
 
@@ -255,13 +275,13 @@ class EnecoDashboardPanel extends HTMLElement {
       ${this._grafiek(groepen)}
       ${this._detail(groepen)}
       <div class="legenda">${POSTEN.map((p) => `<span><i style="background:${p.kleur}"></i>${p.naam}</span>`).join("")}
-        <span><i style="background:var(--primary-text-color)"></i>Totaal</span></div>
+        <span><i style="background:var(--primary-text-color);box-shadow:0 0 0 2px var(--card-background-color) inset"></i>Totaal</span></div>
       ${this._tabel(groepen)}</div>`;
   }
 
   _grafiek(groepen) {
     if (!groepen.length) return `<div class="sub">Nog geen gegevens in deze periode.</div>`;
-    const B = Math.round(Math.max(340, Math.min(900, (this.clientWidth || 900) - 64))), H = 260, L = 56, R = 8, T = 10, O = 28;
+    const B = Math.round(Math.max(340, Math.min(900, (this.clientWidth || 900) - 64))), H = 280, L = 56, R = 8, T = 16, O = 30;
     let max = 0, min = 0;
     for (const g of groepen) {
       let pos = 0, neg = 0;
@@ -273,30 +293,51 @@ class EnecoDashboardPanel extends HTMLElement {
     max = Math.ceil(max / stap) * stap; min = Math.floor(min / stap) * stap;
     const y = (v) => T + (max - v) / (max - min) * (H - T - O);
     const bw = (B - L - R) / groepen.length;
-    let svg = "";
+    const y0 = y(0);
+    const defs = POSTEN.map((p) => `<linearGradient id="kl-${p.k}" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="${p.kleur}"/><stop offset="1" stop-color="${p.kleur2}"/></linearGradient>`).join("")
+      + `<filter id="gloed" x="-40%" y="-20%" width="180%" height="140%"><feGaussianBlur stdDeviation="4" result="b"/>
+         <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>`;
+    let raster = "", staven = "", labels = "";
     for (let v = min; v <= max + 1e-9; v += stap) {
-      svg += `<line x1="${L}" x2="${B - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--divider-color)" stroke-width="${Math.abs(v) < 1e-9 ? 1.5 : 0.5}"/>
-        <text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${euro.format(v).replace(",00", "")}</text>`;
+      if (Math.abs(v) > 1e-9) raster += `<line class="raster" x1="${L}" x2="${B - R}" y1="${y(v)}" y2="${y(v)}"/>`;
+      raster += `<text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${euro.format(v).replace(",00", "")}</text>`;
     }
     const elke = Math.ceil(groepen.length / Math.max(4, Math.floor(B / 56)));
+    const gekozenSleutel = this._gekozen(groepen);
+    let kader = "";
     groepen.forEach((g, i) => {
-      const w = Math.min(bw * 0.7, 48), x = L + i * bw + (bw - w) / 2;
-      let pos = 0, neg = 0;
-      const tip = [`${g.label}: ${euro.format(g.totaal)}`, ...POSTEN.map((p) => `${p.naam}: ${euro.format(g.posten[p.k])}`)].join("\n");
-      const gekozen = g.sleutel === this._gekozen(groepen);
-      svg += `<g class="staaf${gekozen ? " gekozen" : ""}" data-sleutel="${esc(g.sleutel)}" role="button" tabindex="0" aria-label="${esc(g.titel)}: ${euro.format(g.totaal)}">
-        <title>${esc(tip)}</title><rect class="vlak" x="${L + i * bw}" y="${T}" width="${bw}" height="${H - T - O}" rx="4"/>`;
+      const w = Math.min(bw * 0.62, 44), x = L + i * bw + (bw - w) / 2, rx = Math.min(w / 2, 9);
+      let pos = 0, neg = 0, segs = "";
       for (const p of POSTEN) {
         const v = g.posten[p.k];
         if (Math.abs(v) < 1e-6) continue;
         const van = v > 0 ? pos : neg, tot = van + v;
         if (v > 0) pos = tot; else neg = tot;
-        svg += `<rect x="${x}" width="${w}" y="${Math.min(y(van), y(tot))}" height="${Math.max(0.5, Math.abs(y(van) - y(tot)))}" fill="${p.kleur}"/>`;
+        segs += `<rect class="seg ${v > 0 ? "pos" : "neg"}" x="${x}" width="${w}" y="${Math.min(y(van), y(tot))}"
+          height="${Math.max(0.6, Math.abs(y(van) - y(tot)))}" fill="url(#kl-${p.k})" style="animation-delay:${Math.min(i * 18, 360)}ms"/>`;
       }
-      svg += `<line x1="${x - 2}" x2="${x + w + 2}" y1="${y(g.totaal)}" y2="${y(g.totaal)}" stroke="var(--primary-text-color)" stroke-width="2.5"/></g>`;
-      if (i % elke === 0) svg += `<text x="${x + w / 2}" y="${H - 8}" text-anchor="middle">${esc(g.label)}</text>`;
+      const top = y(pos), bodem = y(neg);
+      const tip = [`${g.titel}: ${euro.format(g.totaal)}`, ...POSTEN.map((p) => `${p.naam}: ${euro.format(g.posten[p.k])}`)].join("\n");
+      // afgeronde uiteinden: knip het positieve en negatieve deel elk af met een afgeronde rechthoek
+      const clip = `<clipPath id="cp-${i}"><rect x="${x}" y="${top}" width="${w}" height="${Math.max(0, y0 - top - 1)}" rx="${rx}"/>
+        <rect x="${x}" y="${y0 + 1}" width="${w}" height="${Math.max(0, bodem - y0 - 1)}" rx="${rx}"/></clipPath>`;
+      if (g.sleutel === gekozenSleutel) {
+        const pad = Math.min(8, (bw - w) / 2 + 2);
+        kader = `<rect class="kader" filter="url(#gloed)" x="${x - pad}" y="${Math.min(top, y(g.totaal)) - 8}" width="${w + 2 * pad}"
+          height="${Math.max(bodem, y(g.totaal)) - Math.min(top, y(g.totaal)) + 16}" rx="${rx + pad}"/>`;
+      }
+      staven += `<g class="staaf${g.sleutel === gekozenSleutel ? " gekozen" : ""}" data-sleutel="${esc(g.sleutel)}" role="button" tabindex="0" aria-label="${esc(g.titel)}: ${euro.format(g.totaal)}">
+        <title>${esc(tip)}</title><defs>${clip}</defs>
+        <rect class="vlak" x="${L + i * bw}" y="${T}" width="${bw}" height="${H - T - O}" rx="6"/>
+        <g clip-path="url(#cp-${i})">${segs}</g>
+        <circle class="punt" cx="${x + w / 2}" cy="${y(g.totaal)}" r="${Math.max(3, Math.min(5, w / 5))}"/></g>`;
+      if (i % elke === 0) labels += `<text x="${x + w / 2}" y="${H - 9}" text-anchor="middle">${esc(g.label)}</text>`;
     });
-    return `<svg viewBox="0 0 ${B} ${H}" role="img" aria-label="Kosten per periode">${svg}</svg>`;
+    const anim = this._animeer ? " anim" : "";
+    return `<svg class="grafiek${anim}" viewBox="0 0 ${B} ${H}" role="img" aria-label="Kosten per periode">
+      <defs>${defs}</defs>${raster}${kader}
+      <line class="nul" x1="${L}" x2="${B - R}" y1="${y0}" y2="${y0}"/>${staven}${labels}</svg>`;
   }
 
   _gekozen(groepen) {
@@ -308,8 +349,11 @@ class EnecoDashboardPanel extends HTMLElement {
     const g = groepen.find((x) => x.sleutel === this._gekozen(groepen));
     if (!g) return "";
     const periode = g.van === g.tot ? "" : `${lang(g.van)} t/m ${lang(g.tot)}`;
-    const rijen = POSTEN.filter((p) => Math.abs(g.posten[p.k]) >= 0.005)
-      .map((p) => `<div class="rij"><span><i style="background:${p.kleur}"></i>${p.naam}</span><span>${euro.format(g.posten[p.k])}</span></div>`).join("");
+    const zichtbaar = POSTEN.filter((p) => Math.abs(g.posten[p.k]) >= 0.005);
+    const grootste = Math.max(...zichtbaar.map((p) => Math.abs(g.posten[p.k])), 0.01);
+    const rijen = zichtbaar.map((p) => `<div class="rij"><span class="post"><i style="background:${p.kleur}"></i>${p.naam}
+        <div class="balk"><b style="width:${(Math.abs(g.posten[p.k]) / grootste * 100).toFixed(1)}%;background:linear-gradient(90deg,${p.kleur},${p.kleur2})"></b></div></span>
+        <span>${euro.format(g.posten[p.k])}</span></div>`).join("");
     return `<div class="detail" aria-live="polite">
       <div class="kop"><b>${esc(g.titel)}</b><span>${euro.format(g.totaal)}</span></div>
       ${periode ? `<div class="sub">${periode}</div>` : ""}
@@ -328,7 +372,8 @@ class EnecoDashboardPanel extends HTMLElement {
 
   _tabel(groepen) {
     const som = groepeer(this._data.dagen.filter((d) => groepen.some((g) => d.datum >= g.van && d.datum <= g.tot)), () => "x", () => "Totaal")[0];
-    const rij = (g, klasse = "") => `<tr class="${klasse}"><td>${esc(g.label)}</td><td>${getal(g.afname, 1)}</td><td>${getal(g.terug, 1)}</td>
+    const gekozen = this._gekozen(groepen);
+    const rij = (g, klasse = "") => `<tr class="${klasse}${klasse ? "" : g.sleutel === gekozen ? " gekozen" : ""}"${klasse ? "" : ` data-sleutel="${esc(g.sleutel)}"`}><td>${esc(g.label)}</td><td>${getal(g.afname, 1)}</td><td>${getal(g.terug, 1)}</td>
       ${POSTEN.map((p) => `<td>${euro.format(g.posten[p.k])}</td>`).join("")}<td><b>${euro.format(g.totaal)}</b></td></tr>`;
     return `<div class="tabel"><table><thead><tr><th>Periode</th><th>Afname kWh</th><th>Terug kWh</th>
       ${POSTEN.map((p) => `<th>${p.naam}</th>`).join("")}<th>Totaal</th></tr></thead>
