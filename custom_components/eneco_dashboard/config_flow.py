@@ -11,6 +11,7 @@ from homeassistant.helpers.selector import (
     BooleanSelector,
     ConfigEntrySelector,
     ConfigEntrySelectorConfig,
+    DateSelector,
     EntitySelector,
     EntitySelectorConfig,
     IconSelector,
@@ -23,7 +24,9 @@ from homeassistant.helpers.selector import (
     SelectSelectorMode,
     TextSelector,
     TextSelectorConfig,
+    TimeSelector,
 )
+from homeassistant.util import dt as dt_util
 
 from .const import (
     CONF_AANVULLING,
@@ -34,6 +37,13 @@ from .const import (
     CONF_EIGEN_SYSTEEMBEHEER,
     CONF_ENERGYZERO,
     CONF_GEBIED,
+    CONF_HP_AAN,
+    CONF_HP_DAG,
+    CONF_HP_EERDER,
+    CONF_HP_EIND,
+    CONF_HP_MAX,
+    CONF_HP_START,
+    CONF_HP_VANAF,
     CONF_ICON,
     CONF_NORDPOOL,
     CONF_PRIJS_SENSOR,
@@ -56,6 +66,10 @@ EURO = NumberSelector(NumberSelectorConfig(min=0, max=10000, step=0.01, mode=Num
                                            unit_of_measurement="€"))
 BEHEERDER = SelectSelector(SelectSelectorConfig(
     options=["stedin_3x25", EIGEN], translation_key="systeembeheerder", mode=SelectSelectorMode.DROPDOWN))
+WEEKDAG = SelectSelector(SelectSelectorConfig(
+    options=[str(d) for d in range(7)], translation_key="weekdag", mode=SelectSelectorMode.DROPDOWN))
+KWH = NumberSelector(NumberSelectorConfig(min=0, max=50, step=0.05, mode=NumberSelectorMode.BOX,
+                                          unit_of_measurement="kWh"))
 SOORT = SelectSelector(SelectSelectorConfig(
     options=PRIJS_SOORTEN, translation_key="prijs_sensor_soort", mode=SelectSelectorMode.DROPDOWN))
 
@@ -93,6 +107,14 @@ def _extra_schema(d: dict[str, Any]) -> dict:
         vol.Required(CONF_PRIJS_SENSOR_SOORT, default=_waarde(d, CONF_PRIJS_SENSOR_SOORT)): SOORT,
         vol.Optional(CONF_AANVULLING, description={"suggested_value": d.get(CONF_AANVULLING) or {}}):
             ObjectSelector(),
+        vol.Required(CONF_HP_AAN, default=bool(_waarde(d, CONF_HP_AAN))): BooleanSelector(),
+        vol.Required(CONF_HP_DAG, default=str(_waarde(d, CONF_HP_DAG))): WEEKDAG,
+        vol.Required(CONF_HP_START, default=_waarde(d, CONF_HP_START)): TimeSelector(),
+        vol.Required(CONF_HP_EIND, default=_waarde(d, CONF_HP_EIND)): TimeSelector(),
+        vol.Optional(CONF_HP_VANAF, description={"suggested_value": d.get(CONF_HP_VANAF)}): DateSelector(),
+        vol.Required(CONF_HP_MAX, default=_waarde(d, CONF_HP_MAX)): KWH,
+        vol.Optional(CONF_HP_EERDER, description={"suggested_value": d.get(CONF_HP_EERDER) or []}):
+            ObjectSelector(),
         vol.Required(CONF_TITLE, default=_waarde(d, CONF_TITLE)): TextSelector(),
         vol.Required(CONF_ICON, default=_waarde(d, CONF_ICON)): IconSelector(),
         vol.Required(CONF_ADMIN_ONLY, default=_waarde(d, CONF_ADMIN_ONLY)): BooleanSelector(),
@@ -105,6 +127,10 @@ def _controleer(invoer: dict[str, Any]) -> dict[str, str]:
         fouten[CONF_AFNAME] = "geen_sensoren"
     if not invoer.get(CONF_NORDPOOL):
         fouten[CONF_NORDPOOL] = "geen_nordpool"
+    if invoer.get(CONF_HP_AAN) and not invoer.get(CONF_HP_VANAF):
+        fouten[CONF_HP_VANAF] = "geen_ingangsdatum"
+    if invoer.get(CONF_HP_EERDER) not in (None, "") and not isinstance(invoer.get(CONF_HP_EERDER), list):
+        fouten[CONF_HP_EERDER] = "geen_lijst"
     if set(invoer.get(CONF_AFNAME) or []) & set(invoer.get(CONF_TERUG) or []):
         fouten[CONF_TERUG] = "dubbele_sensor"
     return fouten
@@ -116,6 +142,31 @@ def _normaliseer(invoer: dict[str, Any]) -> dict[str, Any]:
         uit[CONF_AFREKENMAAND] = int(uit[CONF_AFREKENMAAND])
     if CONF_AFREKENDAG in uit:
         uit[CONF_AFREKENDAG] = int(uit[CONF_AFREKENDAG])
+    if CONF_HP_DAG in uit:
+        uit[CONF_HP_DAG] = int(uit[CONF_HP_DAG])
+    return uit
+
+
+def _hp_moment(bron: dict[str, Any]) -> tuple:
+    return (int(bron.get(CONF_HP_DAG, DEFAULTS[CONF_HP_DAG])), str(bron.get(CONF_HP_START, DEFAULTS[CONF_HP_START]))[:5],
+            str(bron.get(CONF_HP_EIND, DEFAULTS[CONF_HP_EIND]))[:5])
+
+
+def hp_geschiedenis(oud: dict[str, Any], nieuw: dict[str, Any], vandaag: str) -> dict[str, Any]:
+    """Verander je het HappyPower-moment, dan gaat het oude moment met zijn ingangsdatum naar de
+    lijst eerdere momenten, zodat oude weken met het oude moment gerekend blijven. Is de
+    ingangsdatum niet aangepast, dan geldt het nieuwe moment vanaf vandaag."""
+    uit = dict(nieuw)
+    if not (oud.get(CONF_HP_AAN) and oud.get(CONF_HP_VANAF) and nieuw.get(CONF_HP_AAN)):
+        return uit
+    if _hp_moment(oud) == _hp_moment(nieuw):
+        return uit
+    dag, start, eind = _hp_moment(oud)
+    eerder = [m for m in (nieuw.get(CONF_HP_EERDER) or []) if isinstance(m, dict)]
+    eerder.append({"vanaf": str(oud[CONF_HP_VANAF]), "dag": dag, "start": start, "eind": eind})
+    uit[CONF_HP_EERDER] = eerder
+    if str(nieuw.get(CONF_HP_VANAF)) == str(oud.get(CONF_HP_VANAF)):
+        uit[CONF_HP_VANAF] = vandaag
     return uit
 
 
@@ -157,7 +208,9 @@ class EnecoOptionsFlow(OptionsFlow):
         if user_input is not None:
             fouten = _controleer(user_input)
             if not fouten:
-                return self.async_create_entry(data=_normaliseer(user_input))
+                nieuw = hp_geschiedenis(_normaliseer(huidig), _normaliseer(user_input),
+                                        dt_util.now().date().isoformat())
+                return self.async_create_entry(data=nieuw)
             huidig.update(user_input)
         return self.async_show_form(
             step_id="init",

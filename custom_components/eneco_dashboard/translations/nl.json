@@ -53,6 +53,13 @@
           "prijs_sensor": "Prijs-sensor met historie (oudere prijzen)",
           "prijs_sensor_soort": "Wat geeft de prijs-sensor?",
           "tarieven_aanvulling": "Eigen tarieven (aanvulling op het tarievenbestand)",
+          "happypower": "HappyPower gebruiken",
+          "happypower_dag": "HappyPower: dag",
+          "happypower_start": "HappyPower: starttijd",
+          "happypower_eind": "HappyPower: eindtijd",
+          "happypower_vanaf": "HappyPower: geldt vanaf",
+          "happypower_max_per_uur": "HappyPower: maximum per uur",
+          "happypower_eerder": "HappyPower: eerdere momenten",
           "sidebar_title": "Titel in de zijbalk",
           "sidebar_icon": "Icoon",
           "require_admin": "Alleen zichtbaar voor beheerders"
@@ -68,14 +75,20 @@
           "energyzero_entry": "De Nord Pool-actie geeft alleen prijzen van de afgelopen twee maanden. Voor oudere dagen kun je de EnergyZero-integratie (gratis, geen account) toevoegen.",
           "prijs_sensor": "Een bestaande sensor met uurprijzen in de statistieken, als alternatief voor EnergyZero.",
           "prijs_sensor_soort": "Bij 'Eneco all-in' worden inkoopvergoeding en energiebelasting uit het tarievenbestand eraf gehaald.",
-          "tarieven_aanvulling": "Zelfde opbouw als tarieven.json, bijvoorbeeld een nieuwe inkoopvergoeding met ingangsdatum. Zie de README."
+          "tarieven_aanvulling": "Zelfde opbouw als tarieven.json, bijvoorbeeld een nieuwe inkoopvergoeding met ingangsdatum. Zie de README.",
+          "happypower": "Eneco HappyPower: elke week een moment met stroom cadeau. De korting komt op je jaarnota.",
+          "happypower_vanaf": "De datum vanaf wanneer dit moment geldt (de eerste keer: de week waarin je HappyPower activeerde). Verander je het moment, dan bewaart de integratie het oude moment automatisch hieronder; pas je deze datum niet aan, dan geldt het nieuwe moment vanaf vandaag.",
+          "happypower_max_per_uur": "Eneco geeft tot 2,5 kWh per HappyPower-uur korting (90 minuten = 3,75 kWh).",
+          "happypower_eerder": "Wordt automatisch bijgehouden. Per moment: vanaf, dag (0 = maandag … 6 = zondag), start en eind."
         }
       }
     },
     "error": {
       "geen_sensoren": "Kies minstens één afname-sensor.",
       "dubbele_sensor": "Een sensor kan niet zowel afname als teruglevering zijn.",
-      "geen_nordpool": "Kies je Nord Pool-koppeling. Voeg eerst de Nord Pool-integratie toe als je die nog niet hebt."
+      "geen_nordpool": "Kies je Nord Pool-koppeling. Voeg eerst de Nord Pool-integratie toe als je die nog niet hebt.",
+      "geen_ingangsdatum": "Vul de datum in vanaf wanneer HappyPower geldt.",
+      "geen_lijst": "Eerdere momenten moeten een lijst zijn."
     }
   },
   "selector": {
@@ -107,6 +120,17 @@
         "markt_incl_btw": "Marktprijs incl. btw (EUR/kWh)",
         "eneco_all_in": "Eneco all-in (markt incl. btw + inkoopvergoeding + energiebelasting)"
       }
+    },
+    "weekdag": {
+      "options": {
+        "0": "maandag",
+        "1": "dinsdag",
+        "2": "woensdag",
+        "3": "donderdag",
+        "4": "vrijdag",
+        "5": "zaterdag",
+        "6": "zondag"
+      }
     }
   },
   "entity": {
@@ -128,6 +152,12 @@
       },
       "verwacht_resultaat": {
         "name": "Verwacht resultaat jaarnota"
+      },
+      "happypower_korting": {
+        "name": "HappyPower-korting"
+      },
+      "happypower_uren": {
+        "name": "HappyPower-uren"
       }
     }
   }

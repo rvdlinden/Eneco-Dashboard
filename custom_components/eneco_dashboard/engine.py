@@ -316,8 +316,13 @@ def bereken(
     nu: datetime,
     tz: ZoneInfo,
     termijnbedrag: float = 0.0,
+    happypower: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Bereken dagkosten en de nota van de afrekenperiode die op ``start`` begint, tot ``nu``."""
+    """Bereken dagkosten en de nota van de afrekenperiode die op ``start`` begint, tot ``nu``.
+
+    ``happypower`` is de uitkomst van :func:`bereken_happypower`; de korting komt als aparte
+    sectie op de nota en telt mee in het totaal, zoals Eneco hem op de jaarnota verrekent.
+    """
     tarieven.ontbrekend = set()
     eind_periode = verjaardag(start)
     begin_dt = _middernacht(start, tz)
@@ -472,6 +477,15 @@ def bereken(
         {"naam": "Systeembeheerkosten stroom", "regels": systeembeheer},
         {"naam": "Overheidsheffingen stroom", "regels": heffingen},
     ]
+    if happypower and happypower.get("aan"):
+        # één regel, zoals op de jaarnota; de opbouw per maand staat in happypower["per_maand"]
+        hp_kwh = happypower["kwh_korting"]
+        hp_van = date.fromisoformat(happypower["nota_maanden"]["van"])
+        hp_tot = _maand_plus(date.fromisoformat(happypower["nota_maanden"]["tot"]), 1)
+        secties.append({"naam": "Bijzondere kortingen", "regels": [
+            _regel("Korting HappyPower", hp_van, min(hp_tot, eind_nota) if hp_kwh else hp_tot, hp_kwh, "kWh",
+                   -round(happypower["korting"] / hp_kwh, 5) if hp_kwh else 0.0, -happypower["korting"])
+        ]})
     for s in secties:
         s["totaal"] = _r2(sum(r["bedrag"] for r in s["regels"]))
     nota_totaal = _r2(sum(s["totaal"] for s in secties))
@@ -492,16 +506,160 @@ def bereken(
             "secties": secties,
             "totaal": nota_totaal,
             "som_dagen": _r2(dag_totaal),
-            "correctie": _r2(nota_totaal - dag_totaal),
+            # HappyPower staat niet in de dagoverzichten; het verschil gaat alleen over salderen en afronding
+            "correctie": _r2(nota_totaal + ((happypower or {}).get("korting", 0.0) if (happypower or {}).get("aan") else 0.0) - dag_totaal),
             "netto_teruglevering_kwh": netto_teruglevering,
         },
         "verbruik": {"afname_kwh": round(totaal_afname, 3), "terug_kwh": round(totaal_terug, 3)},
         "termijnen": {"aantal": termijnen, "bedrag": termijnbedrag, "betaald": betaald},
         "resultaat": _r2(betaald - nota_totaal),
+        "happypower": happypower or {"aan": False},
         "kwaliteit": {
             "uren_zonder_prijs": sum(d.uren_zonder_prijs for d in dagen.values()),
             "dagen_zonder_data": [d.datum.isoformat() for d in dagen.values()
                                   if d.uren == 0 and _middernacht(d.datum + timedelta(days=1), tz) <= nu],
             "ontbrekende_tarieven": sorted(tarieven.ontbrekend),
         },
+    }
+
+
+# --------------------------------------------------------------------------- HappyPower
+#
+# Eneco HappyPower (productvoorwaarden november 2025):
+# * per week een vast moment waarop de stroom die je van het net haalt cadeau is,
+#   tot maximaal 2,5 kWh per HappyPower-uur (90 minuten -> 3,75 kWh);
+# * eigen opwek telt eerst, dus het gaat om netafname, gemeten per kwartier;
+# * bij een dynamisch contract krijg je het gemiddelde stroomtarief van jouw verbruik van de
+#   maand cadeau, inclusief btw en inkoopvergoeding (geen energiebelasting of vaste kosten);
+# * de korting wordt per kalendermaand verrekend en op de jaarnota gezet: ontvang je de nota
+#   op of na de 15e, dan t/m de maand ervoor, anders t/m de maand daarvoor.
+
+DAGNAMEN = ["maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag", "zondag"]
+MAANDNAMEN = ["januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus",
+              "september", "oktober", "november", "december"]
+
+
+def _tijd(waarde: str) -> time:
+    delen = [int(x) for x in str(waarde).split(":")]
+    return time(delen[0], delen[1] if len(delen) > 1 else 0)
+
+
+def _maand_plus(d: date, n: int) -> date:
+    m = d.year * 12 + d.month - 1 + n
+    return date(m // 12, m % 12 + 1, 1)
+
+
+def happypower_maanden(start: date) -> tuple[date, date]:
+    """Eerste en laatste kalendermaand waarvan de korting op de jaarnota van deze periode staat.
+
+    De nota komt rond de begindatum van de volgende periode. Op of na de 15e: t/m de maand ervoor;
+    vóór de 15e: t/m twee maanden ervoor. De vorige nota volgde dezelfde regel, dus de reeks sluit aan.
+    """
+    eind = verjaardag(start)
+    eerste = _maand_plus(start, 0 if start.day >= 15 else -1)
+    laatste = _maand_plus(eind, -1 if eind.day >= 15 else -2)
+    return eerste, laatste
+
+
+def happypower_momenten(schemas: list[dict[str, Any]], van: date, tot: date, tz: ZoneInfo) -> list[tuple[datetime, datetime, float]]:
+    """Alle momenten (start, eind, nominale duur in uren) met een datum in [van, tot].
+
+    ``schemas``: [{"vanaf": "2026-03-30", "dag": 6, "start": "01:00", "eind": "02:30"}, ...];
+    elk schema geldt vanaf zijn datum tot het volgende. ``dag``: 0 = maandag ... 6 = zondag.
+    """
+    reeks = sorted((s for s in schemas if s.get("vanaf")), key=lambda s: str(s["vanaf"]))
+    uit = []
+    for i, schema in enumerate(reeks):
+        begin = max(van, _datum(schema["vanaf"]))
+        einde = min(tot, _datum(reeks[i + 1]["vanaf"]) - timedelta(days=1)) if i + 1 < len(reeks) else tot
+        t0, t1 = _tijd(schema["start"]), _tijd(schema["eind"])
+        duur = ((t1.hour * 60 + t1.minute) - (t0.hour * 60 + t0.minute)) % (24 * 60) / 60 or 24.0
+        d = begin + timedelta(days=(int(schema["dag"]) - begin.weekday()) % 7)
+        while d <= einde:
+            s0 = datetime.combine(d, t0, tz)
+            s1 = datetime.combine(d + timedelta(days=1) if t1 <= t0 else d, t1, tz)
+            uit.append((s0, s1, duur))
+            d += timedelta(days=7)
+    return uit
+
+
+def maandtarieven(uren: list[Uur], tarieven: Tarieven, tz: ZoneInfo) -> dict[str, dict[str, float]]:
+    """Gemiddeld stroomtarief per kalendermaand van het eigen verbruik (markt incl. btw + inkoop)."""
+    per: dict[str, list[float]] = {}
+    for uur in uren:
+        if uur.markt is None or uur.afname <= 0:
+            continue
+        dag = uur.start.astimezone(tz).date()
+        sleutel = dag.strftime("%Y-%m")
+        totaal = per.setdefault(sleutel, [0.0, 0.0])
+        totaal[0] += uur.afname
+        totaal[1] += uur.afname * (uur.markt * tarieven.btw_factor(dag) + tarieven.inkoop(dag))
+    return {k: {"kwh": v[0], "tarief": round(v[1] / v[0], 5) if v[0] else 0.0} for k, v in per.items()}
+
+
+def bereken_happypower(
+    momenten: list[dict[str, Any]],
+    uren: list[Uur],
+    tarieven: Tarieven,
+    start: date,
+    nu: datetime,
+    tz: ZoneInfo,
+    max_per_uur: float = 2.5,
+) -> dict[str, Any]:
+    """Korting per moment en per maand voor de jaarnota van de periode die op ``start`` begint.
+
+    ``momenten``: [{"start": datetime, "eind": datetime, "duur": uren, "kwh": float | None,
+    "bron": "kwartier" | "uur" | "schatting" | "lopend"}]. ``uren`` moet ook de maanden vóór de
+    periode bevatten die op de nota komen, voor het maandgemiddelde tarief.
+    """
+    eerste, laatste = happypower_maanden(start)
+    tot_maand = _maand_plus(laatste, 1)
+    tarief_per_maand = maandtarieven(uren, tarieven, tz)
+    huidige_maand = nu.astimezone(tz).strftime("%Y-%m")
+    maanden: dict[str, dict[str, Any]] = {}
+    lijst = []
+    for m in sorted(momenten, key=lambda x: x["start"]):
+        dag = m["start"].astimezone(tz).date()
+        if not (eerste <= dag < tot_maand) or m["start"] > nu:
+            continue
+        sleutel = dag.strftime("%Y-%m")
+        maand = maanden.setdefault(sleutel, {
+            "maand": sleutel, "naam": f"{MAANDNAMEN[dag.month - 1]} {dag.year}",
+            "van": date(dag.year, dag.month, 1).isoformat(),
+            "tot": _maand_plus(dag, 1).isoformat(),
+            "momenten": 0, "gebruikt": 0, "uren": 0.0, "kwh": 0.0, "kwh_korting": 0.0,
+            "tarief": tarief_per_maand.get(sleutel, {}).get("tarief", 0.0),
+            "voorlopig": sleutel == huidige_maand, "schattingen": 0,
+        })
+        kwh = max(0.0, float(m.get("kwh") or 0.0))
+        plafond = max_per_uur * m["duur"]
+        korting_kwh = min(kwh, plafond)
+        maand["momenten"] += 1
+        maand["kwh"] += kwh
+        maand["kwh_korting"] += korting_kwh
+        if kwh > 0:
+            maand["gebruikt"] += 1
+            maand["uren"] += m["duur"]
+        if m.get("bron") in ("schatting", "lopend"):
+            maand["schattingen"] += 1
+        lijst.append({"start": m["start"].isoformat(), "eind": m["eind"].isoformat(), "kwh": round(kwh, 3),
+                      "kwh_korting": round(korting_kwh, 3), "plafond": round(plafond, 3), "bron": m.get("bron", "")})
+    for maand in maanden.values():
+        maand["kwh"] = round(maand["kwh"], 3)
+        maand["kwh_korting"] = round(maand["kwh_korting"], 3)
+        # een gemiddeld tarief onder nul levert geen korting op
+        maand["korting"] = _r2(maand["kwh_korting"] * max(maand["tarief"], 0.0))
+    per_maand = sorted(maanden.values(), key=lambda x: x["maand"])
+    return {
+        "aan": True,
+        "nota_maanden": {"van": eerste.isoformat(), "tot": laatste.isoformat()},
+        "momenten": sum(m["momenten"] for m in per_maand),
+        "gebruikt": sum(m["gebruikt"] for m in per_maand),
+        "uren": round(sum(m["uren"] for m in per_maand), 2),
+        "kwh": round(sum(m["kwh"] for m in per_maand), 3),
+        "kwh_korting": round(sum(m["kwh_korting"] for m in per_maand), 3),
+        "korting": _r2(sum(m["korting"] for m in per_maand)),
+        "schattingen": sum(m["schattingen"] for m in per_maand),
+        "per_maand": per_maand,
+        "laatste_momenten": lijst[-8:],
     }

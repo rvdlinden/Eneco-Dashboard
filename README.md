@@ -57,6 +57,27 @@ periode direct weer.
 salderen tegen het volledige uurtarief (zo legt Eneco het uit). De nota-weergave verdeelt overschotten
 oudste-eerst en rondt af op hele kWh. Het verschil tussen beide staat onder de nota.
 
+## HappyPower
+
+Doe je mee met **Eneco HappyPower** (elke week een moment met stroom cadeau)? Zet het aan via
+*Configureren*: dag, start- en eindtijd, de datum vanaf wanneer het geldt en het maximum per uur
+(standaard 2,5 kWh).
+
+- Korting op de stroom die je tijdens het moment **van het net haalt** (eigen opwek telt eerst), tot
+  2,5 kWh per HappyPower-uur, tegen het **gemiddelde stroomtarief van die maand** (marktprijs incl.
+  btw en inkoopvergoeding). Energiebelasting en vaste kosten blijven gelden.
+- Eneco verrekent per kalendermaand en zet de korting op de jaarnota: ontvang je de nota op of na de
+  15e, dan t/m de maand ervoor. Bij een afrekendatum van 19 mei komt dus **mei t/m april** op de nota.
+- De integratie meet elk moment per kwartier uit de 5-minutenstatistieken en bewaart de uitkomst
+  (Home Assistant ruimt die statistieken na een paar dagen op). Momenten van vóór het aanzetten worden
+  geschat uit uurtotalen; het paneel laat zien hoeveel.
+- Verander je je moment, pas het dan gewoon aan in de opties: het oude moment wordt automatisch
+  bewaard met zijn periode.
+- Tegels voor de HappyPower-uren en de verwachte korting, een overzicht per maand, en één regel
+  *Korting HappyPower* in de nota-weergave (die telt mee in het totaal en in "je krijgt terug"). In de
+  dag-, week- en maandgrafiek staat de korting niet, omdat Eneco hem pas op de jaarnota verrekent.
+- Sensoren: `sensor.eneco_dashboard_happypower_korting` en `sensor.eneco_dashboard_happypower_uren`.
+
 ## Installatie
 
 1. Voeg in HACS deze repository toe als *Custom repository* (type *Integration*):
@@ -130,7 +151,6 @@ btw, één per regel: `2026: 476,76`.
 
 - Alleen voor het **dynamische stroomcontract** van Eneco. Gas en vaste contracten worden niet berekend.
 - Energiebelasting rekent met het tarief tot 10.000 kWh per jaar (voor huishoudens is dat één tarief).
-- Kortingen zoals HappyPower staan niet in de berekening; ze zijn meestal een paar cent.
 - Eneco rekent met meterstanden in hele kWh en rondt tarieven af op 5 decimalen. Verschillen van
   enkele centen tot een paar euro over een heel jaar zijn daardoor normaal.
 - De verbruiksperiode op de jaarnota loopt van meteropname tot meteropname. Die datum kan een paar

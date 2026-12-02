@@ -30,6 +30,7 @@ const isoDag = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2,
 const kort = (iso) => { const d = datum(iso); return `${d.getDate()} ${MAANDEN[d.getMonth()].slice(0, 3)}`; };
 const lang = (iso) => { const d = datum(iso); return `${d.getDate()} ${MAANDEN[d.getMonth()]} ${d.getFullYear()}`; };
 const nlDatum = (iso) => { const d = datum(iso); return `${String(d.getDate()).padStart(2, "0")}-${String(d.getMonth() + 1).padStart(2, "0")}-${d.getFullYear()}`; };
+const maandKort = (iso) => { const d = datum(iso); return `${MAANDEN[d.getMonth()].slice(0, 3)} ${d.getFullYear()}`; };
 const dagErvoor = (iso) => { const d = datum(iso); d.setDate(d.getDate() - 1); return isoDag(d); };
 
 function isoWeek(d) {
@@ -198,7 +199,7 @@ class EnecoDashboardPanel extends HTMLElement {
     const main = root.querySelector("main");
     if (this._fout) { main.innerHTML = `<div class="kaart melding">Kon de gegevens niet ophalen: ${esc(this._fout)}</div>`; return; }
     if (!this._data || !this._data.dagen) { main.innerHTML = `<div class="kaart">Gegevens laden…</div>`; return; }
-    main.innerHTML = this._kop() + this._tegels() + this._grafiekKaart() + this._nota() + this._kwaliteit() + this._toelichting();
+    main.innerHTML = this._kop() + this._tegels() + this._grafiekKaart() + this._nota() + this._happypower() + this._kwaliteit() + this._toelichting();
     main.querySelectorAll("[data-weergave]").forEach((b) => b.addEventListener("click", () => { this._weergave = b.dataset.weergave; this._selectie = null; this._animeer = true; this._teken(); }));
     main.querySelectorAll("[data-maand]").forEach((b) => b.addEventListener("click", () => { this._maand = b.dataset.maand; this._selectie = null; this._animeer = true; this._teken(); }));
     this._animeer = false;
@@ -232,6 +233,7 @@ class EnecoDashboardPanel extends HTMLElement {
     const som = (f) => dagen.filter(f).reduce((s, d) => s + d.totaal, 0);
     const t = this._data.termijnen;
     const res = this._data.resultaat;
+    const hp = this._data.happypower || { aan: false };
     const tegel = (naam, waarde, extra = "", klasse = "", tint = "#74c0fc") =>
       `<div class="tegel ${klasse}" style="--tint:${tint}"><div class="naam">${naam}</div><div class="waarde">${waarde}</div><div class="extra">${extra}</div></div>`;
     return `<div class="tegels">
@@ -239,6 +241,10 @@ class EnecoDashboardPanel extends HTMLElement {
       ${tegel("Deze week", euro.format(som((d) => { const [j, n] = isoWeek(datum(d.datum)); return j === wj && n === wn; })), `week ${wn}`, "", "#ffd43b")}
       ${tegel("Deze maand", euro.format(som((d) => d.datum.startsWith(maand))), MAANDEN[new Date().getMonth()], "", "#74c0fc")}
       ${tegel("Afrekenperiode tot nu", euro.format(this._data.nota.totaal), "zoals de jaarnota", "", "#d8f553")}
+      ${hp.aan ? tegel("HappyPower-uren", `${getal(hp.uren, 1)} uur`,
+        `${hp.gebruikt} van ${hp.momenten} momenten · ${getal(hp.kwh_korting, 1)} kWh`, "", "#f783ac") : ""}
+      ${hp.aan ? tegel("HappyPower-korting", euro.format(hp.korting),
+        `verwacht op de jaarnota (${maandKort(hp.nota_maanden.van)} t/m ${maandKort(hp.nota_maanden.tot)})`, "terug", "#f783ac") : ""}
       ${tegel("Termijnen betaald", euro.format(t.betaald), `${t.aantal} × ${euro.format(t.bedrag)}`, "", "#ced4da")}
       ${tegel(res >= 0 ? "Je krijgt terug" : "Je betaalt bij", euro.format(Math.abs(res)), "als de periode nu zou eindigen", res >= 0 ? "terug" : "bij", res >= 0 ? "#51cf66" : "#ff6b6b")}
     </div>`;
@@ -385,7 +391,7 @@ class EnecoDashboardPanel extends HTMLElement {
     const n = this._data.nota;
     const t = this._data.termijnen;
     const regel = (r) => {
-      const aantal = r.eenheid === "kWh" ? `${getal(r.aantal)} kWh` : r.eenheid === "maand" ? `${getal(r.aantal, 3)} maand`
+      const aantal = r.eenheid === "kWh" ? `${getal(r.aantal, Number.isInteger(r.aantal) ? 0 : 2)} kWh` : r.eenheid === "maand" ? `${getal(r.aantal, 3)} maand`
         : r.eenheid === "jaar" ? `${getal(r.aantal, 3)} jaar` : `${getal(r.aantal, 2)} dagen`;
       return `<tr><td class="oms">${esc(r.omschrijving)}</td><td>${nlDatum(r.van)} tot ${nlDatum(r.tot)}</td><td>${aantal}</td>
         <td>× ${euro5.format(r.tarief)}</td><td>${euro.format(r.bedrag)}</td></tr>`;
@@ -405,6 +411,25 @@ class EnecoDashboardPanel extends HTMLElement {
       De dagoverzichten rekenen teruglevering tijdens het salderen tegen het volledige uurtarief. De nota verdeelt overschotten
       oudste-eerst over de maanden en rondt af op hele kWh, zoals Eneco dat doet.${n.netto_teruglevering_kwh > 0 ? ` Netto teruglevering in de salderingsperiode: ${getal(n.netto_teruglevering_kwh)} kWh.` : ""}</p>
       </details></div>`;
+  }
+
+  _happypower() {
+    const hp = this._data.happypower;
+    if (!hp || !hp.aan) return "";
+    const rijen = [...hp.per_maand].reverse().map((m) => `<tr><td>${esc(m.naam)}${m.voorlopig ? " <span class=\"sub\">(loopt nog)</span>" : ""}</td>
+      <td>${m.gebruikt}/${m.momenten}</td><td>${getal(m.kwh, 2)} kWh</td><td>${getal(m.kwh_korting, 2)} kWh</td>
+      <td>${euro5.format(m.tarief)}</td><td><b>${euro.format(m.korting)}</b></td></tr>`).join("");
+    const schatting = hp.schattingen
+      ? `<p class="uitleg">${hp.schattingen} moment(en) zijn geschat uit uurtotalen, omdat de kwartierdata van toen niet meer beschikbaar was.
+         Nieuwe momenten worden per kwartier gemeten en bewaard.</p>` : "";
+    return `<div class="kaart"><details><summary>HappyPower per maand</summary>
+      <div class="tabel"><table><thead><tr><th>Maand</th><th>Momenten</th><th>Afname</th><th>Met korting</th><th>Gem. tarief</th><th>Korting</th></tr></thead>
+      <tbody>${rijen}<tr class="som"><td>Totaal</td><td>${hp.gebruikt}/${hp.momenten}</td><td>${getal(hp.kwh, 2)} kWh</td>
+      <td>${getal(hp.kwh_korting, 2)} kWh</td><td></td><td>${euro.format(hp.korting)}</td></tr></tbody></table></div>
+      <p class="uitleg">Korting op de stroom die je tijdens je HappyPower-moment van het net haalt, tot 2,5 kWh per uur, tegen het
+      gemiddelde stroomtarief van die maand (marktprijs incl. btw en inkoopvergoeding). Op de jaarnota komen de maanden
+      ${maandKort(hp.nota_maanden.van)} t/m ${maandKort(hp.nota_maanden.tot)}. De korting staat niet in de dag-, week- en
+      maandoverzichten, omdat Eneco hem pas op de jaarnota verrekent.</p>${schatting}</details></div>`;
   }
 
   _kwaliteit() {

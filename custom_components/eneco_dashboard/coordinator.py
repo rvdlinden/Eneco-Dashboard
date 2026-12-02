@@ -15,6 +15,7 @@ from homeassistant.components.recorder import get_instance
 from homeassistant.components.recorder.statistics import statistics_during_period
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
@@ -25,6 +26,13 @@ from .const import (
     CONF_AFREKENDAG,
     CONF_AFREKENMAAND,
     CONF_EIGEN_SYSTEEMBEHEER,
+    CONF_HP_AAN,
+    CONF_HP_DAG,
+    CONF_HP_EERDER,
+    CONF_HP_EIND,
+    CONF_HP_MAX,
+    CONF_HP_START,
+    CONF_HP_VANAF,
     CONF_SYSTEEMBEHEERDER,
     CONF_TERMIJN,
     CONF_TERUG,
@@ -42,6 +50,14 @@ def optie(entry: ConfigEntry, sleutel: str) -> Any:
     if sleutel in entry.options:
         return entry.options[sleutel]
     return entry.data.get(sleutel, DEFAULTS[sleutel])
+
+
+def happypower_schemas(entry: ConfigEntry) -> list[dict[str, Any]]:
+    """Alle HappyPower-momenten met hun ingangsdatum: eerdere plus het huidige."""
+    huidig = {"vanaf": optie(entry, CONF_HP_VANAF), "dag": int(optie(entry, CONF_HP_DAG)),
+              "start": optie(entry, CONF_HP_START), "eind": optie(entry, CONF_HP_EIND)}
+    eerder = [s for s in (optie(entry, CONF_HP_EERDER) or []) if isinstance(s, dict) and s.get("vanaf")]
+    return eerder + ([huidig] if huidig["vanaf"] else [])
 
 
 def lees_jaarbedragen(tekst: str) -> dict[int, float]:
@@ -72,6 +88,9 @@ class EnecoCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.prijzen.tarieven = self.tarieven
         self.afname = list(optie(entry, CONF_AFNAME) or [])
         self.terug = list(optie(entry, CONF_TERUG) or [])
+        # kWh per HappyPower-moment uit kwartierdata; HA bewaart 5-minutenstatistieken maar kort
+        self._hp_store: Store = Store(hass, 1, f"{DOMAIN}.happypower")
+        self._hp_cache: dict[str, float] | None = None
 
     async def _async_statistieken(self, begin: datetime, eind: datetime, periode: str) -> dict[str, list[dict]]:
         ids = set(self.afname) | set(self.terug)
@@ -116,19 +135,91 @@ class EnecoCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             uren.append(engine.Uur(start, max(afname, 0.0), max(terug, 0.0), self.prijzen.prijs(start)))
         return sorted(uren, key=lambda u: u.start)
 
+    async def _async_hp_kwh(self, s0: datetime, s1: datetime, nu: datetime,
+                            afname_per_uur: dict[str, float]) -> tuple[float, str]:
+        """Netafname tijdens één HappyPower-moment.
+
+        Eerst de bewaarde waarde; anders uit de 5-minutenstatistieken (sum aan het eind van het
+        moment min sum aan het begin) en die bewaren zodra het moment voorbij is; anders een
+        schatting uit de uurtotalen naar rato van de overlap.
+        """
+        if self._hp_cache is None:
+            self._hp_cache = dict(await self._hp_store.async_load() or {})
+        sleutel = s0.astimezone(timezone.utc).isoformat()
+        if sleutel in self._hp_cache:
+            return float(self._hp_cache[sleutel]), "kwartier"
+        eind = min(s1, nu)
+        stap = timedelta(minutes=5)
+        rijen = await get_instance(self.hass).async_add_executor_job(
+            statistics_during_period, self.hass, s0 - stap, eind, set(self.afname), "5minute", None, {"sum"}
+        ) if self.afname and eind > s0 else {}
+        kwh, compleet = 0.0, bool(self.afname)
+        for sid in self.afname:
+            per_start = {}
+            for rij in rijen.get(sid, []):
+                t = _als_datetime(rij.get("start"))
+                if t is not None and rij.get("sum") is not None:
+                    per_start[t] = float(rij["sum"])
+            begin_som = per_start.get(s0 - stap)
+            if begin_som is None:
+                compleet = False
+                break
+            laatste = max((t for t in per_start if t + stap <= eind), default=None)
+            if laatste is None or (s1 <= nu and laatste + stap < s1):
+                compleet = False
+                break
+            kwh += per_start[laatste] - begin_som
+        if compleet:
+            if s1 <= nu:
+                self._hp_cache[sleutel] = round(kwh, 4)
+                await self._hp_store.async_save(self._hp_cache)
+                return kwh, "kwartier"
+            return kwh, "lopend"
+        # schatting uit uurdata
+        kwh, precies = 0.0, True
+        t = s0.astimezone(timezone.utc).replace(minute=0, second=0, microsecond=0)
+        while t < eind:
+            overlap = (min(t + timedelta(hours=1), eind) - max(t, s0)).total_seconds() / 3600
+            if overlap < 1:
+                precies = False
+            kwh += afname_per_uur.get(uur_sleutel(t), 0.0) * max(overlap, 0.0)
+            t += timedelta(hours=1)
+        return kwh, ("uur" if precies and s1 <= nu else "schatting" if s1 <= nu else "lopend")
+
+    async def _async_happypower(self, uren: list[engine.Uur], start, nu: datetime, tz) -> dict[str, Any] | None:
+        if not optie(self.entry, CONF_HP_AAN):
+            return None
+        schemas = happypower_schemas(self.entry)
+        eerste, laatste = engine.happypower_maanden(start)
+        tot = min(nu.astimezone(tz).date(), engine._maand_plus(laatste, 1) - timedelta(days=1))
+        afname_per_uur = {uur_sleutel(u.start): u.afname for u in uren}
+        momenten = []
+        for s0, s1, duur in engine.happypower_momenten(schemas, eerste, tot, tz):
+            if s0 > nu:
+                continue
+            kwh, bron = await self._async_hp_kwh(s0, s1, nu, afname_per_uur)
+            momenten.append({"start": s0, "eind": s1, "duur": duur, "kwh": kwh, "bron": bron})
+        return await self.hass.async_add_executor_job(
+            engine.bereken_happypower, momenten, uren, self.tarieven, start, nu, tz,
+            float(optie(self.entry, CONF_HP_MAX) or 2.5),
+        )
+
     async def _async_update_data(self) -> dict[str, Any]:
         tz = dt_util.get_default_time_zone()
         nu = dt_util.now()
         start = engine.periode_start(nu.date(), int(optie(self.entry, CONF_AFREKENDAG)),
                                      int(optie(self.entry, CONF_AFREKENMAAND)))
-        begin = datetime.combine(start, datetime.min.time(), tz)
+        # met HappyPower ook de maanden vóór de periode die op deze nota komen (maandgemiddelde)
+        vanaf = min(start, engine.happypower_maanden(start)[0]) if optie(self.entry, CONF_HP_AAN) else start
+        begin = datetime.combine(vanaf, datetime.min.time(), tz)
         try:
-            await self.prijzen.async_bijwerken(start, nu.date(), tz)
+            await self.prijzen.async_bijwerken(vanaf, nu.date(), tz)
             uren = await self._async_uren(begin.astimezone(timezone.utc), nu)
+            happypower = await self._async_happypower(uren, start, nu, tz)
         except Exception as err:  # noqa: BLE001
             raise UpdateFailed(f"Ophalen van data mislukt: {err}") from err
         resultaat = await self.hass.async_add_executor_job(
-            engine.bereken, uren, self.tarieven, start, nu, tz, float(optie(self.entry, CONF_TERMIJN) or 0)
+            engine.bereken, uren, self.tarieven, start, nu, tz, float(optie(self.entry, CONF_TERMIJN) or 0), happypower
         )
         resultaat["bijgewerkt"] = nu.isoformat()
         resultaat["prijzen"] = self.prijzen.samenvatting()
