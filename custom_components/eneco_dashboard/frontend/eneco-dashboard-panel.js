@@ -426,7 +426,7 @@ class EnecoDashboardPanel extends HTMLElement {
       <div class="tabel"><table><thead><tr><th>Maand</th><th>Momenten</th><th>Afname</th><th>Met korting</th><th>Gem. tarief</th><th>Korting</th></tr></thead>
       <tbody>${rijen}<tr class="som"><td>Totaal</td><td>${hp.gebruikt}/${hp.momenten}</td><td>${getal(hp.kwh, 2)} kWh</td>
       <td>${getal(hp.kwh_korting, 2)} kWh</td><td></td><td>${euro.format(hp.korting)}</td></tr></tbody></table></div>
-      <p class="uitleg">Korting op de stroom die je tijdens je HappyPower-moment van het net haalt, tot 2,5 kWh per uur, tegen het
+      <p class="uitleg">Korting op de stroom die je tijdens je HappyPower-moment van het net haalt, tot 2,5 kWh per klokuur, tegen het
       gemiddelde stroomtarief van die maand (marktprijs incl. btw en inkoopvergoeding). Op de jaarnota komen de maanden
       ${maandKort(hp.nota_maanden.van)} t/m ${maandKort(hp.nota_maanden.tot)}. De korting staat niet in de dag-, week- en
       maandoverzichten, omdat Eneco hem pas op de jaarnota verrekent.</p>${schatting}</details></div>`;

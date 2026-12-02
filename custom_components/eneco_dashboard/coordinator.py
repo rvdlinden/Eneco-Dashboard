@@ -135,56 +135,82 @@ class EnecoCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             uren.append(engine.Uur(start, max(afname, 0.0), max(terug, 0.0), self.prijzen.prijs(start)))
         return sorted(uren, key=lambda u: u.start)
 
-    async def _async_hp_kwh(self, s0: datetime, s1: datetime, nu: datetime,
-                            afname_per_uur: dict[str, float]) -> tuple[float, str]:
-        """Netafname tijdens één HappyPower-moment.
+    @staticmethod
+    def _klokuren(s0: datetime, s1: datetime) -> list[tuple[str, datetime, datetime]]:
+        """De klokuren (UTC-sleutel, begin, eind) die een moment raakt, afgekapt op het moment."""
+        uit = []
+        t = s0.astimezone(timezone.utc).replace(minute=0, second=0, microsecond=0)
+        while t < s1:
+            uit.append((uur_sleutel(t), max(t, s0), min(t + timedelta(hours=1), s1)))
+            t += timedelta(hours=1)
+        return uit
 
-        Eerst de bewaarde waarde; anders uit de 5-minutenstatistieken (sum aan het eind van het
-        moment min sum aan het begin) en die bewaren zodra het moment voorbij is; anders een
-        schatting uit de uurtotalen naar rato van de overlap.
+    async def _async_hp_kwh(self, s0: datetime, s1: datetime, nu: datetime,
+                            afname_per_uur: dict[str, float]) -> tuple[float, list[dict], str]:
+        """Netafname tijdens één HappyPower-moment, per klokuur (Eneco toetst het plafond per uur).
+
+        Eerst de bewaarde waarde; anders uit de 5-minutenstatistieken, en die bewaren zodra het
+        moment voorbij is; anders een schatting uit de uurtotalen naar rato van de overlap.
         """
         if self._hp_cache is None:
             self._hp_cache = dict(await self._hp_store.async_load() or {})
         sleutel = s0.astimezone(timezone.utc).isoformat()
-        if sleutel in self._hp_cache:
-            return float(self._hp_cache[sleutel]), "kwartier"
+        bewaard = self._hp_cache.get(sleutel)
+        if isinstance(bewaard, dict):
+            return float(bewaard["kwh"]), list(bewaard["segmenten"]), "kwartier"
+        if isinstance(bewaard, (int, float)):   # bewaard door versie 1.1.0, zonder verdeling per uur
+            return float(bewaard), [], "kwartier"
+
+        klokuren = self._klokuren(s0, s1)
         eind = min(s1, nu)
         stap = timedelta(minutes=5)
         rijen = await get_instance(self.hass).async_add_executor_job(
             statistics_during_period, self.hass, s0 - stap, eind, set(self.afname), "5minute", None, {"sum"}
         ) if self.afname and eind > s0 else {}
-        kwh, compleet = 0.0, bool(self.afname)
+        per_uur: dict[str, float] = {k: 0.0 for k, _, _ in klokuren}
+        compleet = bool(self.afname)
         for sid in self.afname:
             per_start = {}
             for rij in rijen.get(sid, []):
                 t = _als_datetime(rij.get("start"))
                 if t is not None and rij.get("sum") is not None:
                     per_start[t] = float(rij["sum"])
-            begin_som = per_start.get(s0 - stap)
-            if begin_som is None:
+            vorige = per_start.get(s0 - stap)
+            if vorige is None:
                 compleet = False
                 break
-            laatste = max((t for t in per_start if t + stap <= eind), default=None)
-            if laatste is None or (s1 <= nu and laatste + stap < s1):
+            t = s0
+            while t + stap <= eind:
+                som = per_start.get(t)
+                if som is None:
+                    compleet = False
+                    break
+                per_uur[uur_sleutel(t)] = per_uur.get(uur_sleutel(t), 0.0) + som - vorige
+                vorige = som
+                t += stap
+            if not compleet or (s1 <= nu and t < s1):
                 compleet = False
                 break
-            kwh += per_start[laatste] - begin_som
         if compleet:
+            segmenten = [{"uren": round((b - a).total_seconds() / 3600, 4), "kwh": round(per_uur.get(k, 0.0), 4)}
+                         for k, a, b in klokuren]
+            kwh = sum(seg["kwh"] for seg in segmenten)
             if s1 <= nu:
-                self._hp_cache[sleutel] = round(kwh, 4)
+                self._hp_cache[sleutel] = {"kwh": round(kwh, 4), "segmenten": segmenten}
                 await self._hp_store.async_save(self._hp_cache)
-                return kwh, "kwartier"
-            return kwh, "lopend"
-        # schatting uit uurdata
-        kwh, precies = 0.0, True
-        t = s0.astimezone(timezone.utc).replace(minute=0, second=0, microsecond=0)
-        while t < eind:
-            overlap = (min(t + timedelta(hours=1), eind) - max(t, s0)).total_seconds() / 3600
-            if overlap < 1:
+                return kwh, segmenten, "kwartier"
+            return kwh, segmenten, "lopend"
+        # schatting uit uurdata: per klokuur naar rato van de overlap
+        segmenten, precies = [], True
+        for k, a, b in klokuren:
+            b = min(b, nu)
+            deel = max(0.0, (b - a).total_seconds() / 3600)
+            if deel < 1:
                 precies = False
-            kwh += afname_per_uur.get(uur_sleutel(t), 0.0) * max(overlap, 0.0)
-            t += timedelta(hours=1)
-        return kwh, ("uur" if precies and s1 <= nu else "schatting" if s1 <= nu else "lopend")
+            segmenten.append({"uren": round((min(b, s1) - a).total_seconds() / 3600, 4),
+                              "kwh": afname_per_uur.get(k, 0.0) * deel})
+        kwh = sum(seg["kwh"] for seg in segmenten)
+        return kwh, segmenten, ("uur" if precies and s1 <= nu else "schatting" if s1 <= nu else "lopend")
 
     async def _async_happypower(self, uren: list[engine.Uur], start, nu: datetime, tz) -> dict[str, Any] | None:
         if not optie(self.entry, CONF_HP_AAN):
@@ -197,8 +223,8 @@ class EnecoCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         for s0, s1, duur in engine.happypower_momenten(schemas, eerste, tot, tz):
             if s0 > nu:
                 continue
-            kwh, bron = await self._async_hp_kwh(s0, s1, nu, afname_per_uur)
-            momenten.append({"start": s0, "eind": s1, "duur": duur, "kwh": kwh, "bron": bron})
+            kwh, segmenten, bron = await self._async_hp_kwh(s0, s1, nu, afname_per_uur)
+            momenten.append({"start": s0, "eind": s1, "duur": duur, "kwh": kwh, "segmenten": segmenten, "bron": bron})
         return await self.hass.async_add_executor_job(
             engine.bereken_happypower, momenten, uren, self.tarieven, start, nu, tz,
             float(optie(self.entry, CONF_HP_MAX) or 2.5),
