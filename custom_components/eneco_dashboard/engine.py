@@ -527,7 +527,9 @@ def bereken(
 #
 # Eneco HappyPower (productvoorwaarden november 2025):
 # * per week een vast moment waarop de stroom die je van het net haalt cadeau is,
-#   tot maximaal 2,5 kWh per HappyPower-uur (90 minuten -> 3,75 kWh);
+#   tot maximaal 2,5 kWh per HappyPower-uur. Eneco past dat plafond per klokuur toe: een moment
+#   van 01:00 tot 02:30 telt als twee uren (01-02 en 02-02:30), elk met hun eigen plafond
+#   (nagerekend op een jaarnota: 4 x 2,5 + 4 x ~0,06 = 10,25 kWh);
 # * eigen opwek telt eerst, dus het gaat om netafname, gemeten per kwartier;
 # * bij een dynamisch contract krijg je het gemiddelde stroomtarief van jouw verbruik van de
 #   maand cadeau, inclusief btw en inkoopvergoeding (geen energiebelasting of vaste kosten);
@@ -609,8 +611,10 @@ def bereken_happypower(
     """Korting per moment en per maand voor de jaarnota van de periode die op ``start`` begint.
 
     ``momenten``: [{"start": datetime, "eind": datetime, "duur": uren, "kwh": float | None,
-    "bron": "kwartier" | "uur" | "schatting" | "lopend"}]. ``uren`` moet ook de maanden vóór de
-    periode bevatten die op de nota komen, voor het maandgemiddelde tarief.
+    "segmenten": [{"uren": deel van het klokuur, "kwh": float}], "bron": "kwartier" | "uur" |
+    "schatting" | "lopend"}]. Het plafond geldt per segment (klokuur): ``max_per_uur`` x deel van
+    het uur. Zonder segmenten geldt het plafond over het hele moment. ``uren`` moet ook de maanden
+    vóór de periode bevatten die op de nota komen, voor het maandgemiddelde tarief.
     """
     eerste, laatste = happypower_maanden(start)
     tot_maand = _maand_plus(laatste, 1)
@@ -633,7 +637,11 @@ def bereken_happypower(
         })
         kwh = max(0.0, float(m.get("kwh") or 0.0))
         plafond = max_per_uur * m["duur"]
-        korting_kwh = min(kwh, plafond)
+        if m.get("segmenten"):
+            korting_kwh = sum(min(max(0.0, float(seg["kwh"])), max_per_uur * float(seg["uren"]))
+                              for seg in m["segmenten"])
+        else:
+            korting_kwh = min(kwh, plafond)
         maand["momenten"] += 1
         maand["kwh"] += kwh
         maand["kwh_korting"] += korting_kwh

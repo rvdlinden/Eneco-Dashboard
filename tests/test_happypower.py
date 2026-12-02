@@ -70,7 +70,8 @@ async def test_happypower_kwartier_schatting_en_korting(hass: HomeAssistant, fre
         t += timedelta(hours=1)
     async_import_statistics(hass, _meta(), stats)
 
-    # kwartierdata van zondag 14 juni 00:55-02:30: 0,15 kWh per 5 minuten -> 2,7 kWh in het moment
+    # kwartierdata van zondag 14 juni 00:55-02:30: 0,15 kWh per 5 minuten -> 2,7 kWh in het moment;
+    # de uurdata (3 kWh in 01-02 en 02-03) geeft een schatting van 2,5 + 1,25 = 3,75 kWh met korting
     kort, som5 = [], 5000.0
     t = datetime(2026, 6, 14, 1, tzinfo=tz).astimezone(timezone.utc) - timedelta(minutes=5)
     while t < datetime(2026, 6, 14, 2, 30, tzinfo=tz).astimezone(timezone.utc):
@@ -96,6 +97,7 @@ async def test_happypower_kwartier_schatting_en_korting(hass: HomeAssistant, fre
     assert mei["tarief"] == pytest.approx(0.14512)
     juni_momenten = [m for m in hp["laatste_momenten"] if m["start"].startswith("2026-06-1")]
     assert juni_momenten[-1]["bron"] == "kwartier" and juni_momenten[-1]["kwh"] == pytest.approx(2.7)
+    # 0,15 kWh per 5 min: 1,8 kWh in 01-02 (onder 2,5) en 0,9 kWh in 02-02:30 (onder 1,25)
     assert juni["kwh_korting"] == pytest.approx(3.75 + 2.7)
     assert hp["korting"] == pytest.approx(round(18.75 * 0.14512, 2) + round(6.45 * 0.14512, 2))
     assert hp["uren"] == pytest.approx(7 * 1.5)
