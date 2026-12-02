@@ -82,13 +82,17 @@ main>*{min-width:0}
   border:1px solid var(--divider-color);padding:16px}
 .kaart h2{font-size:16px;font-weight:500;margin:0 0 12px}
 .sub{color:var(--secondary-text-color);font-size:13px}
-.tegels{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
-.tegel{position:relative;overflow:hidden;background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:16px;padding:14px 16px}
+main{container-type:inline-size}
+.tegels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+@container (min-width:560px){.tegels{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@container (min-width:940px){.tegels{grid-template-columns:repeat(var(--aantal,8),minmax(0,1fr))}}
+@container (min-width:940px) and (max-width:1080px){.tegel .waarde{font-size:19px}}
+.tegel{position:relative;overflow:hidden;background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:14px;padding:11px 12px 11px 14px}
 .tegel::before{content:"";position:absolute;inset:0 auto 0 0;width:4px;background:var(--tint,var(--divider-color))}
 .tegel::after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(120% 90% at 100% 0%,var(--tint,transparent),transparent 60%);opacity:.14}
-.tegel .naam{font-size:13px;color:var(--secondary-text-color);letter-spacing:.2px}
-.tegel .waarde{font-size:26px;font-weight:600;margin-top:6px;font-variant-numeric:tabular-nums;letter-spacing:-.3px}
-.tegel .extra{font-size:12px;color:var(--secondary-text-color);margin-top:2px}
+.tegel .naam{font-size:12px;line-height:1.3;color:var(--secondary-text-color);letter-spacing:.2px;overflow-wrap:anywhere;hyphens:auto}
+.tegel .waarde{font-size:21px;font-weight:600;margin-top:4px;font-variant-numeric:tabular-nums;letter-spacing:-.3px;white-space:nowrap}
+.tegel .extra{font-size:11px;line-height:1.35;color:var(--secondary-text-color);margin-top:3px}
 .tegel.terug .waarde{color:#2fb344} .tegel.bij .waarde{color:#f03e3e}
 .knoppen{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:12px}
 .knoppen button{border:1px solid var(--divider-color);background:none;color:var(--primary-text-color);border-radius:999px;padding:5px 14px;cursor:pointer;font:inherit;transition:background .2s,border-color .2s}
@@ -236,17 +240,18 @@ class EnecoDashboardPanel extends HTMLElement {
     const hp = this._data.happypower || { aan: false };
     const tegel = (naam, waarde, extra = "", klasse = "", tint = "#74c0fc") =>
       `<div class="tegel ${klasse}" style="--tint:${tint}"><div class="naam">${naam}</div><div class="waarde">${waarde}</div><div class="extra">${extra}</div></div>`;
-    return `<div class="tegels">
+    const aantal = hp.aan ? 8 : 6;
+    return `<div class="tegels" style="--aantal:${aantal}">
       ${tegel("Vandaag", euro.format(som((d) => d.datum === vandaag)), "tot nu", "", "#ff922b")}
       ${tegel("Deze week", euro.format(som((d) => { const [j, n] = isoWeek(datum(d.datum)); return j === wj && n === wn; })), `week ${wn}`, "", "#ffd43b")}
       ${tegel("Deze maand", euro.format(som((d) => d.datum.startsWith(maand))), MAANDEN[new Date().getMonth()], "", "#74c0fc")}
-      ${tegel("Afrekenperiode tot nu", euro.format(this._data.nota.totaal), "zoals de jaarnota", "", "#d8f553")}
+      ${tegel("Periode tot nu", euro.format(this._data.nota.totaal), "zoals de jaarnota", "", "#d8f553")}
       ${hp.aan ? tegel("HappyPower-uren", `${getal(hp.uren, 1)} uur`,
-        `${hp.gebruikt} van ${hp.momenten} momenten · ${getal(hp.kwh_korting, 1)} kWh`, "", "#f783ac") : ""}
+        `${hp.gebruikt}/${hp.momenten} momenten · ${getal(hp.kwh_korting, 1)} kWh`, "", "#f783ac") : ""}
       ${hp.aan ? tegel("HappyPower-korting", euro.format(hp.korting),
-        `verwacht op de jaarnota (${maandKort(hp.nota_maanden.van)} t/m ${maandKort(hp.nota_maanden.tot)})`, "terug", "#f783ac") : ""}
+        `op de jaarnota · ${maandKort(hp.nota_maanden.van)} – ${maandKort(hp.nota_maanden.tot)}`, "terug", "#f783ac") : ""}
       ${tegel("Termijnen betaald", euro.format(t.betaald), `${t.aantal} × ${euro.format(t.bedrag)}`, "", "#ced4da")}
-      ${tegel(res >= 0 ? "Je krijgt terug" : "Je betaalt bij", euro.format(Math.abs(res)), "als de periode nu zou eindigen", res >= 0 ? "terug" : "bij", res >= 0 ? "#51cf66" : "#ff6b6b")}
+      ${tegel(res >= 0 ? "Je krijgt terug" : "Je betaalt bij", euro.format(Math.abs(res)), "als de periode nu eindigt", res >= 0 ? "terug" : "bij", res >= 0 ? "#51cf66" : "#ff6b6b")}
     </div>`;
   }
 
