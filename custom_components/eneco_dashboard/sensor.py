@@ -6,6 +6,7 @@ from datetime import date
 from typing import Any, Callable
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorEntityDescription
+from homeassistant.const import UnitOfTime
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -52,6 +53,14 @@ SENSOREN = (
                             waarde=lambda d: (d.get("termijnen") or {}).get("betaald")),
     EnecoSensorBeschrijving(key="verwacht_resultaat", translation_key="verwacht_resultaat",
                             waarde=lambda d: d.get("resultaat")),
+    EnecoSensorBeschrijving(key="happypower_korting", translation_key="happypower_korting",
+                            waarde=lambda d: (d.get("happypower") or {}).get("korting")
+                            if (d.get("happypower") or {}).get("aan") else None),
+    EnecoSensorBeschrijving(key="happypower_uren", translation_key="happypower_uren",
+                            device_class=SensorDeviceClass.DURATION,
+                            native_unit_of_measurement=UnitOfTime.HOURS,
+                            waarde=lambda d: (d.get("happypower") or {}).get("uren")
+                            if (d.get("happypower") or {}).get("aan") else None),
 )
 
 
@@ -64,14 +73,15 @@ class EnecoSensor(CoordinatorEntity[EnecoCoordinator], SensorEntity):
     """Bedrag in euro uit de berekening van de afrekenperiode."""
 
     _attr_has_entity_name = True
-    _attr_device_class = SensorDeviceClass.MONETARY
-    _attr_native_unit_of_measurement = "EUR"
     _attr_suggested_display_precision = 2
     entity_description: EnecoSensorBeschrijving
 
     def __init__(self, coordinator: EnecoCoordinator, beschrijving: EnecoSensorBeschrijving) -> None:
         super().__init__(coordinator)
         self.entity_description = beschrijving
+        if beschrijving.device_class is None:
+            self._attr_device_class = SensorDeviceClass.MONETARY
+            self._attr_native_unit_of_measurement = "EUR"
         self._attr_unique_id = f"{coordinator.entry.entry_id}_{beschrijving.key}"
         # vaste entity-ID's, los van de taal van de installatie
         self.entity_id = f"sensor.{DOMAIN}_{beschrijving.key}"

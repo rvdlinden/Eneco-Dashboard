@@ -1,0 +1,114 @@
+"""HappyPower in een echte Home Assistant-omgeving: kwartierdata, schatting, plafond, maandtarief."""
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+from unittest.mock import AsyncMock, patch
+
+import pytest
+from freezegun.api import FrozenDateTimeFactory
+
+from homeassistant.components.recorder import Recorder, get_instance
+from homeassistant.components.recorder.db_schema import StatisticsShortTerm
+from homeassistant.components.recorder.models import StatisticData, StatisticMetaData
+from homeassistant.components.recorder.statistics import async_import_statistics
+from homeassistant.components.recorder.tasks import ImportStatisticsTask
+from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
+from homeassistant.util import dt as dt_util
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.components.recorder.common import async_wait_recording_done
+
+from custom_components.eneco_dashboard.config_flow import hp_geschiedenis
+
+DOMAIN = "eneco_dashboard"
+AFNAME = "sensor.p1_afname"
+TZ = dt_util.get_default_time_zone
+
+
+@pytest.fixture(autouse=True)
+def _aan(recorder_mock, enable_custom_integrations, hass):
+    for comp in ("frontend", "http", "panel_custom", "websocket_api"):
+        hass.config.components.add(comp)
+    with patch("custom_components.eneco_dashboard.panel_custom.async_register_panel", AsyncMock()), \
+         patch("custom_components.eneco_dashboard.websocket_api.async_register_command"):
+        hass.http = AsyncMock()
+        yield
+
+
+def _meta() -> StatisticMetaData:
+    return StatisticMetaData(has_mean=False, has_sum=True, name=None, source="recorder", statistic_id=AFNAME,
+                             unit_of_measurement="kWh", unit_class="energy", mean_type=0)
+
+
+def test_geschiedenis_bij_wisselen_van_moment():
+    oud = {"happypower": True, "happypower_vanaf": "2026-03-30", "happypower_dag": 6,
+           "happypower_start": "01:00:00", "happypower_eind": "02:30:00"}
+    nieuw = {**oud, "happypower_dag": 5, "happypower_start": "13:00:00", "happypower_eind": "14:30:00"}
+    uit = hp_geschiedenis(oud, nieuw, "2026-12-02")
+    assert uit["happypower_eerder"] == [{"vanaf": "2026-03-30", "dag": 6, "start": "01:00", "eind": "02:30"}]
+    assert uit["happypower_vanaf"] == "2026-12-02"
+    assert hp_geschiedenis(oud, dict(oud), "2026-12-02").get("happypower_eerder") is None
+
+
+async def test_happypower_kwartier_schatting_en_korting(hass: HomeAssistant, freezer: FrozenDateTimeFactory) -> None:
+    await hass.config.async_set_time_zone("Europe/Amsterdam")
+    tz = dt_util.get_default_time_zone()
+    freezer.move_to("2026-06-15T10:00:00+02:00")
+
+    async def nordpool(call: ServiceCall):
+        dag = datetime.fromisoformat(call.data["date"]).date()
+        begin = datetime(dag.year, dag.month, dag.day, tzinfo=tz).astimezone(timezone.utc)
+        return {"NL": [{"start": (begin + timedelta(hours=h)).isoformat(), "price": 100.0} for h in range(25)]}
+    hass.services.async_register("nordpool", "get_price_indices_for_date", nordpool, supports_response=SupportsResponse.ONLY)
+
+    # uurdata vanaf 30 april 23:00: 0,5 kWh/uur, op zondag 01-03 uur 3 kWh/uur (batterijen laden)
+    stats, som = [], 1000.0
+    t = datetime(2026, 4, 30, 21, tzinfo=timezone.utc)
+    while t < datetime(2026, 6, 15, 7, tzinfo=timezone.utc):
+        lokaal = t.astimezone(tz)
+        som += 3.0 if lokaal.weekday() == 6 and lokaal.hour in (1, 2) else 0.5
+        stats.append(StatisticData(start=t, state=som, sum=som))
+        t += timedelta(hours=1)
+    async_import_statistics(hass, _meta(), stats)
+
+    # kwartierdata van zondag 14 juni 00:55-02:30: 0,15 kWh per 5 minuten -> 2,7 kWh in het moment
+    kort, som5 = [], 5000.0
+    t = datetime(2026, 6, 14, 1, tzinfo=tz).astimezone(timezone.utc) - timedelta(minutes=5)
+    while t < datetime(2026, 6, 14, 2, 30, tzinfo=tz).astimezone(timezone.utc):
+        som5 += 0.15
+        kort.append(StatisticData(start=t, state=som5, sum=som5))
+        t += timedelta(minutes=5)
+    get_instance(hass).queue_task(ImportStatisticsTask(_meta(), kort, StatisticsShortTerm))
+    await async_wait_recording_done(hass)
+
+    entry = MockConfigEntry(domain=DOMAIN, data={
+        "afname_sensoren": [AFNAME], "teruglever_sensoren": [], "nordpool_entry": "np1", "gebied": "NL",
+        "afrekendag": 19, "afrekenmaand": 5, "termijnbedrag": 70, "systeembeheerder": "stedin_3x25",
+    }, options={"happypower": True, "happypower_vanaf": "2026-03-30", "happypower_dag": 6,
+                "happypower_start": "01:00:00", "happypower_eind": "02:30:00", "happypower_max_per_uur": 2.5})
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    hp = entry.runtime_data.data["happypower"]
+    assert hp["nota_maanden"] == {"van": "2026-05-01", "tot": "2027-04-01"}
+    mei, juni = hp["per_maand"]
+    assert mei["momenten"] == 5 and mei["kwh_korting"] == pytest.approx(5 * 3.75)   # schatting 4,5 kWh -> plafond
+    assert mei["tarief"] == pytest.approx(0.14512)
+    juni_momenten = [m for m in hp["laatste_momenten"] if m["start"].startswith("2026-06-1")]
+    assert juni_momenten[-1]["bron"] == "kwartier" and juni_momenten[-1]["kwh"] == pytest.approx(2.7)
+    assert juni["kwh_korting"] == pytest.approx(3.75 + 2.7)
+    assert hp["korting"] == pytest.approx(round(18.75 * 0.14512, 2) + round(6.45 * 0.14512, 2))
+    assert hp["uren"] == pytest.approx(7 * 1.5)
+
+    data = entry.runtime_data.data
+    assert data["nota"]["secties"][-1]["naam"] == "Bijzondere kortingen"
+    assert float(hass.states.get("sensor.eneco_dashboard_happypower_korting").state) == pytest.approx(hp["korting"])
+    assert float(hass.states.get("sensor.eneco_dashboard_happypower_uren").state) == pytest.approx(10.5)
+
+    # de kwartierwaarde is bewaard: ook als HA de 5-minutenstatistieken opruimt blijft hij staan
+    with patch("custom_components.eneco_dashboard.coordinator.statistics_during_period",
+               wraps=__import__("homeassistant.components.recorder.statistics", fromlist=["x"]).statistics_during_period) as spy:
+        await entry.runtime_data.async_refresh()
+        vijfmin = [c for c in spy.call_args_list if c.args[5] == "5minute" and c.args[2].astimezone(tz).day == 14]
+    assert vijfmin == []
+    assert entry.runtime_data.data["happypower"]["korting"] == pytest.approx(hp["korting"])

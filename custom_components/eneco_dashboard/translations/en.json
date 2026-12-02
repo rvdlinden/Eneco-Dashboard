@@ -53,6 +53,13 @@
           "prijs_sensor": "Price sensor with history (older prices)",
           "prijs_sensor_soort": "What does the price sensor contain?",
           "tarieven_aanvulling": "Own tariffs (addition to the tariff file)",
+          "happypower": "Use HappyPower",
+          "happypower_dag": "HappyPower: day",
+          "happypower_start": "HappyPower: start time",
+          "happypower_eind": "HappyPower: end time",
+          "happypower_vanaf": "HappyPower: valid from",
+          "happypower_max_per_uur": "HappyPower: maximum per hour",
+          "happypower_eerder": "HappyPower: earlier moments",
           "sidebar_title": "Sidebar title",
           "sidebar_icon": "Icon",
           "require_admin": "Visible to administrators only"
@@ -68,14 +75,20 @@
           "energyzero_entry": "The Nord Pool action only returns prices for the last two months. For older days add the EnergyZero integration (free, no account).",
           "prijs_sensor": "An existing sensor with hourly prices in the statistics, as an alternative to EnergyZero.",
           "prijs_sensor_soort": "For 'Eneco all-in' the purchase fee and energy tax from the tariff file are subtracted.",
-          "tarieven_aanvulling": "Same structure as tarieven.json, e.g. a new purchase fee with a start date. See the README."
+          "tarieven_aanvulling": "Same structure as tarieven.json, e.g. a new purchase fee with a start date. See the README.",
+          "happypower": "Eneco HappyPower: a weekly moment with free electricity. The discount appears on your annual statement.",
+          "happypower_vanaf": "The date this moment applies from (first time: the week you activated HappyPower). When you change the moment, the old one is kept below automatically; if you do not change this date, the new moment applies from today.",
+          "happypower_max_per_uur": "Eneco discounts up to 2.5 kWh per HappyPower hour (90 minutes = 3.75 kWh).",
+          "happypower_eerder": "Maintained automatically. Per moment: from, day (0 = Monday … 6 = Sunday), start and end."
         }
       }
     },
     "error": {
       "geen_sensoren": "Choose at least one consumption sensor.",
       "dubbele_sensor": "A sensor cannot be both consumption and return delivery.",
-      "geen_nordpool": "Choose your Nord Pool integration. Add the Nord Pool integration first if you do not have it yet."
+      "geen_nordpool": "Choose your Nord Pool integration. Add the Nord Pool integration first if you do not have it yet.",
+      "geen_ingangsdatum": "Enter the date HappyPower applies from.",
+      "geen_lijst": "Earlier moments must be a list."
     }
   },
   "selector": {
@@ -107,6 +120,17 @@
         "markt_incl_btw": "Market price incl. VAT (EUR/kWh)",
         "eneco_all_in": "Eneco all-in (market incl. VAT + purchase fee + energy tax)"
       }
+    },
+    "weekdag": {
+      "options": {
+        "0": "Monday",
+        "1": "Tuesday",
+        "2": "Wednesday",
+        "3": "Thursday",
+        "4": "Friday",
+        "5": "Saturday",
+        "6": "Sunday"
+      }
     }
   },
   "entity": {
@@ -128,6 +152,12 @@
       },
       "verwacht_resultaat": {
         "name": "Expected statement result"
+      },
+      "happypower_korting": {
+        "name": "HappyPower discount"
+      },
+      "happypower_uren": {
+        "name": "HappyPower hours"
       }
     }
   }

@@ -176,3 +176,64 @@ def test_aanvulling_tarieven():
     assert t.inkoop(date(2027, 4, 1)) == 0.01
     eigen = engine.Tarieven(DATA, "stedin_3x25", eigen_systeembeheer={2026: 365.0})
     assert eigen.systeembeheer_jaar(2026) == 365.0
+
+
+# --------------------------------------------------------------------------- HappyPower
+
+ZONDAG = [{"vanaf": "2026-03-30", "dag": 6, "start": "01:00", "eind": "02:30"}]
+
+
+def test_happypower_maanden_op_nota():
+    # nota rond 19 mei: t/m april; de vorige nota eindigde ook bij april
+    assert engine.happypower_maanden(date(2026, 5, 19)) == (date(2026, 5, 1), date(2027, 4, 1))
+    # nota vóór de 15e: t/m twee maanden ervoor
+    assert engine.happypower_maanden(date(2026, 3, 1)) == (date(2026, 2, 1), date(2027, 1, 1))
+
+
+def test_happypower_momenten_wekelijks_en_wissel():
+    schemas = ZONDAG + [{"vanaf": "2026-06-15", "dag": 2, "start": "23:30", "eind": "00:30"}]
+    m = engine.happypower_momenten(schemas, date(2026, 6, 1), date(2026, 6, 30), TZ)
+    starts = [x[0].strftime("%a %d %H:%M") for x in m]
+    assert starts == ["Sun 07 01:00", "Sun 14 01:00", "Wed 17 23:30", "Wed 24 23:30"]
+    assert all(x[2] == (1.5 if i < 2 else 1.0) for i, x in enumerate(m))
+    assert m[2][1] == datetime(2026, 6, 18, 0, 30, tzinfo=TZ)   # over middernacht
+
+
+def test_happypower_korting_plafond_en_maandtarief():
+    # juni: 10 kWh afname tegen 0,10 markt -> tarief 0,10 x 1,21 + 0,02412 = 0,14512
+    uren = [uur(date(2026, 6, 3), 12, 10, 0, markt=0.10)]
+    momenten = [
+        {"start": datetime(2026, 6, 7, 1, tzinfo=TZ), "eind": datetime(2026, 6, 7, 2, 30, tzinfo=TZ), "duur": 1.5, "kwh": 5.0, "bron": "kwartier"},
+        {"start": datetime(2026, 6, 14, 1, tzinfo=TZ), "eind": datetime(2026, 6, 14, 2, 30, tzinfo=TZ), "duur": 1.5, "kwh": 1.2, "bron": "schatting"},
+        {"start": datetime(2026, 6, 21, 1, tzinfo=TZ), "eind": datetime(2026, 6, 21, 2, 30, tzinfo=TZ), "duur": 1.5, "kwh": 0.0, "bron": "kwartier"},
+    ]
+    nu = datetime(2026, 7, 1, tzinfo=TZ)
+    hp = engine.bereken_happypower(momenten, uren, tarieven(), date(2026, 5, 19), nu, TZ)
+    juni = hp["per_maand"][0]
+    assert juni["tarief"] == pytest.approx(0.14512)
+    assert juni["kwh_korting"] == pytest.approx(3.75 + 1.2)        # eerste moment afgetopt op 3,75
+    assert juni["korting"] == pytest.approx(round(4.95 * 0.14512, 2))
+    assert (hp["momenten"], hp["gebruikt"], hp["uren"], hp["schattingen"]) == (3, 2, 3.0, 1)
+
+
+def test_happypower_op_nota_en_resultaat():
+    uren = [uur(date(2026, 6, 3), 12, 10, 0, markt=0.10)]
+    momenten = [{"start": datetime(2026, 6, 7, 1, tzinfo=TZ), "eind": datetime(2026, 6, 7, 2, 30, tzinfo=TZ),
+                 "duur": 1.5, "kwh": 4.0, "bron": "kwartier"}]
+    nu = datetime(2026, 7, 1, tzinfo=TZ)
+    t = tarieven()
+    zonder = engine.bereken(uren, t, date(2026, 5, 19), nu, TZ, termijnbedrag=70)
+    hp = engine.bereken_happypower(momenten, uren, t, date(2026, 5, 19), nu, TZ)
+    met = engine.bereken(uren, t, date(2026, 5, 19), nu, TZ, termijnbedrag=70, happypower=hp)
+    korting = round(3.75 * 0.14512, 2)
+    assert met["nota"]["totaal"] == pytest.approx(zonder["nota"]["totaal"] - korting)
+    assert met["resultaat"] == pytest.approx(zonder["resultaat"] + korting)
+    assert met["nota"]["correctie"] == pytest.approx(zonder["nota"]["correctie"])
+    assert regels(met, "Bijzondere kortingen", "Korting HappyPower")[0]["bedrag"] == pytest.approx(-korting)
+
+
+def test_happypower_buiten_notamaanden_telt_niet():
+    momenten = [{"start": datetime(2026, 4, 26, 1, tzinfo=TZ), "eind": datetime(2026, 4, 26, 2, 30, tzinfo=TZ),
+                 "duur": 1.5, "kwh": 3.0, "bron": "uur"}]
+    hp = engine.bereken_happypower(momenten, [], tarieven(), date(2026, 5, 19), datetime(2026, 7, 1, tzinfo=TZ), TZ)
+    assert hp["momenten"] == 0 and hp["korting"] == 0

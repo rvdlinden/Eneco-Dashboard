@@ -22,6 +22,14 @@ CONF_GEBIED = "gebied"
 CONF_ENERGYZERO = "energyzero_entry"
 CONF_PRIJS_SENSOR = "prijs_sensor"
 CONF_PRIJS_SENSOR_SOORT = "prijs_sensor_soort"
+# HappyPower
+CONF_HP_AAN = "happypower"
+CONF_HP_DAG = "happypower_dag"
+CONF_HP_START = "happypower_start"
+CONF_HP_EIND = "happypower_eind"
+CONF_HP_VANAF = "happypower_vanaf"
+CONF_HP_MAX = "happypower_max_per_uur"
+CONF_HP_EERDER = "happypower_eerder"
 # Paneel
 CONF_TITLE = "sidebar_title"
 CONF_ICON = "sidebar_icon"
@@ -44,6 +52,13 @@ DEFAULTS = {
     CONF_ENERGYZERO: None,
     CONF_PRIJS_SENSOR: None,
     CONF_PRIJS_SENSOR_SOORT: "markt_excl_btw",
+    CONF_HP_AAN: False,
+    CONF_HP_DAG: 6,
+    CONF_HP_START: "01:00:00",
+    CONF_HP_EIND: "02:30:00",
+    CONF_HP_VANAF: None,
+    CONF_HP_MAX: 2.5,
+    CONF_HP_EERDER: [],
     CONF_TITLE: "Eneco",
     CONF_ICON: "mdi:lightning-bolt-circle",
     CONF_ADMIN_ONLY: False,
