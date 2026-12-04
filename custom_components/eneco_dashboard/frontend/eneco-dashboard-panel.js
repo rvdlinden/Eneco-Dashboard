@@ -132,7 +132,6 @@ details summary{cursor:pointer;font-weight:500}
 .markt-kop b{font-size:16px;font-weight:500} .markt-kop span{color:var(--secondary-text-color);font-size:13px}
 .knoppen button:disabled{opacity:.4;cursor:default}
 .gem{stroke:var(--secondary-text-color);stroke-dasharray:6 5;stroke-width:1.2;opacity:.8}
-.pijl{font-size:16px;font-weight:800}
 .kerncijfers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
 .kerncijfers div{border:1px solid var(--divider-color);border-radius:12px;padding:8px 10px;font-size:12px;color:var(--secondary-text-color)}
 .kerncijfers b{display:block;font-size:16px;font-weight:600;color:var(--primary-text-color);font-variant-numeric:tabular-nums}
@@ -411,7 +410,7 @@ class EnecoDashboardPanel extends HTMLElement {
   }
 
   _marktGrafiek(uren, gem) {
-    const B = Math.round(Math.max(340, Math.min(900, (this.clientWidth || 900) - 64))), H = 260, L = 56, R = 8, T = 16, O = 46;
+    const B = Math.round(Math.max(340, Math.min(900, (this.clientWidth || 900) - 64))), H = 236, L = 56, R = 8, T = 16, O = 22;
     let max = Math.max(0, ...uren.map((u) => u.totaal)), min = Math.min(0, ...uren.map((u) => u.totaal));
     if (max === min) max = min + 0.1;
     const stap = this._stap((max - min) / 4);
@@ -419,7 +418,6 @@ class EnecoDashboardPanel extends HTMLElement {
     const y = (v) => T + (max - v) / (max - min) * (H - T - O);
     const bw = (B - L - R) / uren.length;
     const gesorteerd = [...uren].sort((a, b) => a.totaal - b.totaal);
-    const goedkoop = new Set(gesorteerd.slice(0, 3).map((u) => u.start));
     const duur = new Set(gesorteerd.slice(-5).map((u) => u.start));
     const gekozen = this._marktGekozen(uren);
     const nu = Date.now();
@@ -442,14 +440,10 @@ class EnecoDashboardPanel extends HTMLElement {
           fill="url(#kl-${kleur})" style="animation-delay:${Math.min(i * 15, 360)}ms"/>
         ${lopend ? `<circle class="punt" cx="${x + w / 2}" cy="${top - 7}" r="3"/>` : ""}</g>`;
       if (i % elke === 0) labels += `<text x="${x + w / 2}" y="${H - O + 16}" text-anchor="middle">${u.uur}</text>`;
-      if (goedkoop.has(u.start)) labels += `<text class="pijl" x="${x + w / 2}" y="${H - 8}" text-anchor="middle" style="fill:#2fb344">↓</text>`;
-      if (duur.has(u.start)) labels += `<text class="pijl" x="${x + w / 2}" y="${H - 8}" text-anchor="middle" style="fill:#f03e3e">↑</text>`;
     });
     const defs = `<linearGradient id="kl-groen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#38d9a9"/><stop offset="1" stop-color="#0ca678"/></linearGradient>
       <linearGradient id="kl-rood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff6b6b"/><stop offset="1" stop-color="#c92a2a"/></linearGradient>
-      <linearGradient id="kl-grijs" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ced4da"/><stop offset="1" stop-color="#868e96"/></linearGradient>
-      <filter id="gloed" x="-40%" y="-20%" width="180%" height="140%"><feGaussianBlur stdDeviation="4" result="b"/>
-        <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>`;
+      <linearGradient id="kl-grijs" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ced4da"/><stop offset="1" stop-color="#868e96"/></linearGradient>`;
     return `<svg class="grafiek${this._animeer ? " anim" : ""}" viewBox="0 0 ${B} ${H}" role="img" aria-label="Uurprijzen">
       <defs>${defs}</defs>${raster}<line class="gem" x1="${L}" x2="${B - R}" y1="${y(gem)}" y2="${y(gem)}"/>${staven}${labels}</svg>
       <div class="legenda"><span><i style="background:#20c997"></i>Uurprijs</span><span><i style="background:#f03e3e"></i>Duurste uren</span><span><i style="background:#adb5bd"></i>Gekozen uur</span>
