@@ -110,6 +110,10 @@ class PrijsCache:
         dagen = []
         d = eind
         while d >= begin:   # nieuwste eerst: de Nord Pool-periode is beperkt
+            # de prijzen van morgen worden rond 13:00 gepubliceerd; eerder niet vragen
+            if d > vandaag and dt_util.now().hour < 12:
+                d -= timedelta(days=1)
+                continue
             if self.ontbrekende_uren(d, tz):
                 laatst = self._geprobeerd.get(d.isoformat())
                 if d >= vandaag - timedelta(days=1) or laatst is None or nu - laatst > timedelta(hours=6):

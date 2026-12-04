@@ -239,7 +239,7 @@ class EnecoCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         vanaf = min(start, engine.happypower_maanden(start)[0]) if optie(self.entry, CONF_HP_AAN) else start
         begin = datetime.combine(vanaf, datetime.min.time(), tz)
         try:
-            await self.prijzen.async_bijwerken(vanaf, nu.date(), tz)
+            await self.prijzen.async_bijwerken(vanaf, nu.date() + timedelta(days=1), tz)
             uren = await self._async_uren(begin.astimezone(timezone.utc), nu)
             happypower = await self._async_happypower(uren, start, nu, tz)
         except Exception as err:  # noqa: BLE001
@@ -248,6 +248,13 @@ class EnecoCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             engine.bereken, uren, self.tarieven, start, nu, tz, float(optie(self.entry, CONF_TERMIJN) or 0), happypower
         )
         resultaat["bijgewerkt"] = nu.isoformat()
+        vandaag = nu.astimezone(tz).date()
+        resultaat["markt"] = {
+            "vandaag": engine.marktprijzen(self.prijzen.prijs, vandaag, self.tarieven, tz),
+            "morgen": engine.marktprijzen(self.prijzen.prijs, vandaag + timedelta(days=1), self.tarieven, tz),
+            "datum_vandaag": vandaag.isoformat(),
+            "datum_morgen": (vandaag + timedelta(days=1)).isoformat(),
+        }
         resultaat["prijzen"] = self.prijzen.samenvatting()
         resultaat["systeembeheerder"] = self.tarieven.systeembeheer_naam
         return resultaat

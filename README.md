@@ -57,6 +57,15 @@ periode direct weer.
 salderen tegen het volledige uurtarief (zo legt Eneco het uit). De nota-weergave verdeelt overschotten
 oudste-eerst en rondt af op hele kWh. Het verschil tussen beide staat onder de nota.
 
+## Marktprijzen per uur
+
+Het tabblad **Markt** in de grafiek toont de uurprijzen van **vandaag** en, zodra Nord Pool ze heeft
+gepubliceerd (meestal rond 13:00), van **morgen**. Per uur is de prijs opgebouwd zoals Eneco hem
+toont: marktprijs incl. btw + overheidsheffingen (energiebelasting) + inkoopvergoeding. Tik of klik
+op een uur voor de opbouw en de terugleverprijs (tot 1-1-2027 gelijk aan het uurtarief door het
+salderen, daarna marktprijs incl. btw min verkoopvergoeding). De vijf duurste uren zijn rood en
+gemarkeerd met ↑, de drie goedkoopste met ↓; de stippellijn is het daggemiddelde.
+
 ## HappyPower
 
 Doe je mee met **Eneco HappyPower** (elke week een moment met stroom cadeau)? Zet het aan via
