@@ -291,7 +291,7 @@ class EnecoDashboardPanel extends HTMLElement {
 
   _grafiekKaart() {
     const knop = (w, naam) => `<button data-weergave="${w}" class="${this._weergave === w ? "actief" : ""}">${naam}</button>`;
-    const knoppen = `${knop("dag", "Per dag")}${knop("week", "Per week")}${knop("maand", "Per maand")}${knop("markt", "Markt")}`;
+    const knoppen = `${knop("dag", "Dag")}${knop("week", "Week")}${knop("maand", "Maand")}${knop("markt", "Markt")}`;
     if (this._weergave === "markt") return this._marktKaart(knoppen);
     const { maanden, groepen } = this._groepen();
     let nav = "";
@@ -391,7 +391,7 @@ class EnecoDashboardPanel extends HTMLElement {
     const laag = uren.reduce((a, u) => (u.totaal < a.totaal ? u : a));
     const hoog = uren.reduce((a, u) => (u.totaal > a.totaal ? u : a));
     return `<div class="kaart"><div class="knoppen">${knoppen}${sub}</div>
-      <div class="markt-kop"><b>${WEEKDAGEN[datum(iso).getDay()]} ${lang(iso)}</b><span>Gemiddelde prijs: ${euro5.format(gem)} per kWh</span></div>
+      <div class="markt-kop"><b>${WEEKDAGEN[datum(iso).getDay()]} ${lang(iso)}</b></div>
       ${hint}${this._marktGrafiek(uren, gem)}${this._marktDetail(uren)}
       <div class="kerncijfers">
         <div>Laagste<b>${euro5.format(laag.totaal)}</b>${laag.uur}:00 – ${String((Number(laag.uur) + 1) % 24).padStart(2, "0")}:00</div>
@@ -423,7 +423,7 @@ class EnecoDashboardPanel extends HTMLElement {
     const duur = new Set(gesorteerd.slice(-5).map((u) => u.start));
     const gekozen = this._marktGekozen(uren);
     const nu = Date.now();
-    let raster = "", staven = "", labels = "", kader = "";
+    let raster = "", staven = "", labels = "";
     for (let v = min; v <= max + 1e-9; v += stap) {
       raster += `<line class="${Math.abs(v) < 1e-9 ? "nul" : "raster"}" x1="${L}" x2="${B - R}" y1="${y(v)}" y2="${y(v)}"/>
         <text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${euro.format(v)}</text>`;
@@ -433,11 +433,8 @@ class EnecoDashboardPanel extends HTMLElement {
       const w = Math.min(bw * 0.64, 30), x = L + i * bw + (bw - w) / 2;
       const top = y(Math.max(u.totaal, 0)), bodem = y(Math.min(u.totaal, 0));
       const rx = Math.min(w * 0.14, 5, (bodem - top) / 2);
-      const kleur = duur.has(u.start) ? "rood" : "groen";
+      const kleur = u.start === gekozen ? "grijs" : duur.has(u.start) ? "rood" : "groen";
       const lopend = new Date(u.start).getTime() <= nu && nu < new Date(u.start).getTime() + 3600e3;
-      if (u.start === gekozen) {
-        kader = `<rect class="kader" filter="url(#gloed)" x="${x - 6}" y="${top - 8}" width="${w + 12}" height="${bodem - top + 16}" rx="${rx + 6}"/>`;
-      }
       const tip = `${u.uur}:00 · ${euro5.format(u.totaal)}/kWh\nMarktprijs (incl. btw): ${euro5.format(u.markt_incl)}\nOverheidsheffingen: ${euro5.format(u.energiebelasting)}\nInkoopvergoeding: ${euro5.format(u.inkoopvergoeding)}`;
       staven += `<g class="staaf" data-uur="${esc(u.start)}" role="button" tabindex="0" aria-label="${u.uur}:00 ${euro5.format(u.totaal)} per kWh">
         <title>${esc(tip)}</title><rect class="vlak" x="${L + i * bw}" y="${T}" width="${bw}" height="${H - T - O}" rx="4"/>
@@ -450,11 +447,12 @@ class EnecoDashboardPanel extends HTMLElement {
     });
     const defs = `<linearGradient id="kl-groen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#38d9a9"/><stop offset="1" stop-color="#0ca678"/></linearGradient>
       <linearGradient id="kl-rood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff6b6b"/><stop offset="1" stop-color="#c92a2a"/></linearGradient>
+      <linearGradient id="kl-grijs" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ced4da"/><stop offset="1" stop-color="#868e96"/></linearGradient>
       <filter id="gloed" x="-40%" y="-20%" width="180%" height="140%"><feGaussianBlur stdDeviation="4" result="b"/>
         <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>`;
     return `<svg class="grafiek${this._animeer ? " anim" : ""}" viewBox="0 0 ${B} ${H}" role="img" aria-label="Uurprijzen">
-      <defs>${defs}</defs>${raster}${kader}<line class="gem" x1="${L}" x2="${B - R}" y1="${y(gem)}" y2="${y(gem)}"/>${staven}${labels}</svg>
-      <div class="legenda"><span><i style="background:#20c997"></i>Uurprijs</span><span><i style="background:#f03e3e"></i>Duurste uren</span>
+      <defs>${defs}</defs>${raster}<line class="gem" x1="${L}" x2="${B - R}" y1="${y(gem)}" y2="${y(gem)}"/>${staven}${labels}</svg>
+      <div class="legenda"><span><i style="background:#20c997"></i>Uurprijs</span><span><i style="background:#f03e3e"></i>Duurste uren</span><span><i style="background:#adb5bd"></i>Gekozen uur</span>
         <span><i style="background:transparent;border:1.5px dashed var(--secondary-text-color)"></i>Gemiddelde</span>
         <span><i style="background:var(--primary-text-color)"></i>Nu</span></div>`;
   }
