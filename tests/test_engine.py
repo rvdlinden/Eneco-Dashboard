@@ -252,3 +252,25 @@ def test_happypower_plafond_per_klokuur():
     veel = [{**momenten[0], "segmenten": [{"uren": 1.0, "kwh": 1.0}, {"uren": 0.5, "kwh": 2.0}]}]
     hp = engine.bereken_happypower(veel, uren, tarieven(), date(2026, 5, 19), datetime(2026, 7, 1, tzinfo=TZ), TZ)
     assert hp["kwh_korting"] == pytest.approx(1.0 + 1.25)
+
+
+# --------------------------------------------------------------------------- marktprijzen
+
+
+def test_marktprijzen_opbouw_en_terugleverprijs():
+    t = tarieven()
+    dec = engine.marktprijzen(lambda _: 0.10, date(2026, 12, 4), t, TZ)
+    assert len(dec) == 24 and dec[0]["uur"] == "00" and dec[0]["start"].startswith("2026-12-04T00:00")
+    assert dec[5]["markt_incl"] == pytest.approx(0.121)
+    assert dec[5]["totaal"] == pytest.approx(0.121 + 0.0189 + 0.11085)
+    assert dec[5]["terug"] == dec[5]["totaal"]                       # salderen: zelfde uurtarief
+    jan = engine.marktprijzen(lambda _: 0.10, date(2027, 1, 4), t, TZ)
+    assert jan[5]["totaal"] == pytest.approx(0.121 + 0.00611 + 0.1065)
+    assert jan[5]["terug"] == pytest.approx(0.121 - 0.02159)         # geen salderen meer
+
+
+def test_marktprijzen_zomertijd_en_ontbrekend():
+    t = tarieven()
+    okt = engine.marktprijzen(lambda _: 0.10, date(2026, 10, 25), t, TZ)
+    assert len(okt) == 25 and [u["uur"] for u in okt].count("02") == 2
+    assert engine.marktprijzen(lambda _: None, date(2026, 12, 5), t, TZ) == []

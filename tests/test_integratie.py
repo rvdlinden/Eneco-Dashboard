@@ -125,10 +125,21 @@ async def test_berekening_en_sensoren(
     assert staat is not None and float(staat.state) == pytest.approx(data["nota"]["totaal"])
     assert hass.states.get("sensor.eneco_dashboard_termijnen_betaald").state == "70.0"
 
+    # uurprijzen: vandaag wel, morgen nog niet (vóór het middaguur niet gevraagd)
+    assert len(data["markt"]["vandaag"]) == 24 and data["markt"]["morgen"] == []
+    assert data["markt"]["vandaag"][3]["totaal"] == pytest.approx(0.121 + 0.02412 + 0.11085)
+    assert "2026-06-04" not in gevraagd
+
     # prijzen blijven bewaard: een nieuwe ronde vraagt oude dagen niet opnieuw op
     gevraagd.clear()
     await entry.runtime_data.async_refresh()
     assert "2026-05-19" not in gevraagd
+
+    # na het middaguur komen de prijzen van morgen erbij
+    freezer.move_to("2026-06-03T14:00:00+02:00")
+    await entry.runtime_data.async_refresh()
+    assert "2026-06-04" in gevraagd
+    assert len(entry.runtime_data.data["markt"]["morgen"]) == 24
 
     # websocket voor het paneel
     from unittest.mock import MagicMock

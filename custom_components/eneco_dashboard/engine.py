@@ -29,7 +29,7 @@ from __future__ import annotations
 import calendar
 import json
 from dataclasses import dataclass, field
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -671,3 +671,43 @@ def bereken_happypower(
         "per_maand": per_maand,
         "laatste_momenten": lijst[-8:],
     }
+
+
+# --------------------------------------------------------------------------- marktprijzen per uur
+
+
+def marktprijzen(prijs_van, dag: date, tarieven: Tarieven, tz: ZoneInfo) -> list[dict[str, Any]]:
+    """Uurprijzen van één dag, opgebouwd zoals Eneco ze toont.
+
+    ``prijs_van(start_utc)`` geeft de marktprijs excl. btw (EUR/kWh) of ``None``. Per uur:
+    marktprijs incl. btw + overheidsheffingen (energiebelasting) + inkoopvergoeding = totaal.
+    De terugleverprijs is tijdens het salderen gelijk aan het totaal (zelfde uurtarief); daarna
+    marktprijs incl. btw min verkoopvergoeding.
+    """
+    begin = _middernacht(dag, tz)
+    eind = _middernacht(dag + timedelta(days=1), tz)
+    btw = tarieven.btw_factor(dag)
+    inkoop = tarieven.inkoop(dag)
+    eb = tarieven.energiebelasting(dag)
+    verkoop = tarieven.verkoop(dag)
+    salderen = dag < tarieven.saldering_tot
+    uit = []
+    t = begin.astimezone(timezone.utc)
+    while t < eind:
+        markt = prijs_van(t)
+        if markt is not None:
+            incl = markt * btw
+            totaal = incl + inkoop + eb
+            uit.append({
+                "start": t.astimezone(tz).isoformat(),
+                "uur": t.astimezone(tz).strftime("%H"),
+                "markt": round(markt, 5),
+                "btw": round(incl - markt, 5),
+                "markt_incl": round(incl, 5),
+                "energiebelasting": round(eb, 5),
+                "inkoopvergoeding": round(inkoop, 5),
+                "totaal": round(totaal, 5),
+                "terug": round(totaal if salderen else incl - verkoop, 5),
+            })
+        t += timedelta(hours=1)
+    return uit
