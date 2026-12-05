@@ -267,6 +267,8 @@ def test_marktprijzen_opbouw_en_terugleverprijs():
     jan = engine.marktprijzen(lambda _: 0.10, date(2027, 1, 4), t, TZ)
     assert jan[5]["totaal"] == pytest.approx(0.121 + 0.00611 + 0.1065)
     assert jan[5]["terug"] == pytest.approx(0.121 - 0.02159)         # geen salderen meer
+    assert dec[5]["salderen"] is True and dec[5]["verkoopvergoeding"] == 0
+    assert jan[5]["salderen"] is False and jan[5]["verkoopvergoeding"] == pytest.approx(0.02159)
 
 
 def test_marktprijzen_zomertijd_en_ontbrekend():

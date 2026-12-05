@@ -15,6 +15,7 @@ const POSTEN = [
   { k: "vermindering", naam: "Vermindering energiebelasting", kleur: "#a9e34b", kleur2: "#5c940d" },
 ];
 const ACCENT = "var(--eneco-accent, #d8f553)";
+const TERUG = "#fab005";   // kleur van de terugleverprijs
 const MAANDEN = ["januari", "februari", "maart", "april", "mei", "juni", "juli",
   "augustus", "september", "oktober", "november", "december"];
 const WEEKDAGEN = ["zondag", "maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag"];
@@ -147,6 +148,13 @@ tr[data-sleutel]{cursor:pointer} tr.gekozen td{background:color-mix(in srgb,${AC
 .detail .rij i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
 .detail .sub{margin-bottom:4px}
 .detail .hint{font-size:12px;color:var(--secondary-text-color);margin-top:6px}
+.detail .sectie{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-top:10px;padding:8px 0 4px;border-top:1px solid var(--divider-color);font-weight:600;font-size:14px;font-variant-numeric:tabular-nums}
+.detail .sectie i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.terug-lijn{fill:none;stroke:${TERUG};stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round}
+.terug-punt{fill:${TERUG};stroke:var(--card-background-color);stroke-width:1.5}
+.anim .terug-lijn,.anim .terug-punt{animation:verschijn .4s .4s both}
+.kc-titel{display:flex;align-items:center;gap:6px;margin:14px 0 -4px;font-size:13px;font-weight:600;color:var(--secondary-text-color)}
+.kc-titel i{display:inline-block;width:10px;height:10px;border-radius:3px}
 `;
 
 class EnecoDashboardPanel extends HTMLElement {
@@ -387,16 +395,30 @@ class EnecoDashboardPanel extends HTMLElement {
         <div class="sub">Nog geen uurprijzen voor deze dag.</div></div>`;
     }
     const gem = uren.reduce((a, u) => a + u.totaal, 0) / uren.length;
-    const laag = uren.reduce((a, u) => (u.totaal < a.totaal ? u : a));
-    const hoog = uren.reduce((a, u) => (u.totaal > a.totaal ? u : a));
+    const tijd = (u) => `${u.uur}:00 – ${String((Number(u.uur) + 1) % 24).padStart(2, "0")}:00`;
+    const cijfers = (veld, titel, kleur, laagNaam, hoogNaam) => {
+      const laag = uren.reduce((a, u) => (u[veld] < a[veld] ? u : a));
+      const hoog = uren.reduce((a, u) => (u[veld] > a[veld] ? u : a));
+      const g = uren.reduce((a, u) => a + u[veld], 0) / uren.length;
+      return `<div class="kc-titel"><i style="background:${kleur}"></i>${titel}</div><div class="kerncijfers">
+        <div>${laagNaam}<b>${euro5.format(laag[veld])}</b>${tijd(laag)}</div>
+        <div>Gemiddeld<b>${euro5.format(g)}</b>${uren.length} uur</div>
+        <div>${hoogNaam}<b>${euro5.format(hoog[veld])}</b>${tijd(hoog)}</div></div>`;
+    };
+    const allesGesaldeerd = uren.every((u) => this._terugInfo(u).salderen);
+    const kern = allesGesaldeerd
+      ? cijfers("totaal", "Afname en teruglevering (salderen)", "#20c997", "Laagste", "Hoogste")
+      : cijfers("totaal", "Afname", "#20c997", "Goedkoopst", "Duurst") + cijfers("terug", "Teruglevering", TERUG, "Laagste", "Hoogste");
     return `<div class="kaart"><div class="knoppen">${knoppen}${sub}</div>
       <div class="markt-kop"><b>${WEEKDAGEN[datum(iso).getDay()]} ${lang(iso)}</b></div>
       ${hint}${this._marktGrafiek(uren, gem)}${this._marktDetail(uren)}
-      <div class="kerncijfers">
-        <div>Laagste<b>${euro5.format(laag.totaal)}</b>${laag.uur}:00 – ${String((Number(laag.uur) + 1) % 24).padStart(2, "0")}:00</div>
-        <div>Gemiddeld<b>${euro5.format(gem)}</b>${uren.length} uur</div>
-        <div>Hoogste<b>${euro5.format(hoog.totaal)}</b>${hoog.uur}:00 – ${String((Number(hoog.uur) + 1) % 24).padStart(2, "0")}:00</div>
-      </div></div>`;
+      ${kern}</div>`;
+  }
+
+  _terugInfo(u) {
+    const salderen = u.salderen ?? (!!this._data.saldering_tot && u.start.slice(0, 10) < this._data.saldering_tot);
+    const verkoop = u.verkoopvergoeding ?? (salderen ? 0 : u.markt_incl - u.terug);
+    return { salderen, verkoop };
   }
 
   _marktGekozen(uren) {
@@ -411,7 +433,8 @@ class EnecoDashboardPanel extends HTMLElement {
 
   _marktGrafiek(uren, gem) {
     const B = Math.round(Math.max(340, Math.min(900, (this.clientWidth || 900) - 64))), H = 236, L = 56, R = 8, T = 16, O = 22;
-    let max = Math.max(0, ...uren.map((u) => u.totaal)), min = Math.min(0, ...uren.map((u) => u.totaal));
+    const waarden = uren.flatMap((u) => [u.totaal, u.terug]);
+    let max = Math.max(0, ...waarden), min = Math.min(0, ...waarden);
     if (max === min) max = min + 0.1;
     const stap = this._stap((max - min) / 4);
     max = Math.ceil(max / stap) * stap; min = Math.floor(min / stap) * stap;
@@ -421,7 +444,8 @@ class EnecoDashboardPanel extends HTMLElement {
     const duur = new Set(gesorteerd.slice(-5).map((u) => u.start));
     const gekozen = this._marktGekozen(uren);
     const nu = Date.now();
-    let raster = "", staven = "", labels = "";
+    let raster = "", staven = "", labels = "", lijn = "", punten = "";
+    const allesGesaldeerd = uren.every((u) => this._terugInfo(u).salderen);
     for (let v = min; v <= max + 1e-9; v += stap) {
       raster += `<line class="${Math.abs(v) < 1e-9 ? "nul" : "raster"}" x1="${L}" x2="${B - R}" y1="${y(v)}" y2="${y(v)}"/>
         <text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${euro.format(v)}</text>`;
@@ -433,21 +457,29 @@ class EnecoDashboardPanel extends HTMLElement {
       const rx = Math.min(w * 0.14, 5, (bodem - top) / 2);
       const kleur = u.start === gekozen ? "grijs" : duur.has(u.start) ? "rood" : "groen";
       const lopend = new Date(u.start).getTime() <= nu && nu < new Date(u.start).getTime() + 3600e3;
-      const tip = `${u.uur}:00 · ${euro5.format(u.totaal)}/kWh\nMarktprijs (incl. btw): ${euro5.format(u.markt_incl)}\nOverheidsheffingen: ${euro5.format(u.energiebelasting)}\nInkoopvergoeding: ${euro5.format(u.inkoopvergoeding)}`;
+      const tip = `${u.uur}:00 · afname ${euro5.format(u.totaal)}/kWh · teruglevering ${euro5.format(u.terug)}/kWh\nMarktprijs (incl. btw): ${euro5.format(u.markt_incl)}\nOverheidsheffingen: ${euro5.format(u.energiebelasting)}\nInkoopvergoeding: ${euro5.format(u.inkoopvergoeding)}`;
       staven += `<g class="staaf" data-uur="${esc(u.start)}" role="button" tabindex="0" aria-label="${u.uur}:00 ${euro5.format(u.totaal)} per kWh">
         <title>${esc(tip)}</title><rect class="vlak" x="${L + i * bw}" y="${T}" width="${bw}" height="${H - T - O}" rx="4"/>
         <rect class="seg ${u.totaal >= 0 ? "pos" : "neg"}" x="${x}" y="${top}" width="${w}" height="${Math.max(0.8, bodem - top)}" rx="${rx}"
           fill="url(#kl-${kleur})" style="animation-delay:${Math.min(i * 15, 360)}ms"/>
         ${lopend ? `<circle class="punt" cx="${x + w / 2}" cy="${top - 7}" r="3"/>` : ""}</g>`;
       if (i % elke === 0) labels += `<text x="${x + w / 2}" y="${H - O + 16}" text-anchor="middle">${u.uur}</text>`;
+      // terugleverprijs als trap: een streepje over de breedte van het uur, verbonden met het volgende uur
+      const ty = y(u.terug).toFixed(1), x0 = (L + i * bw + 1).toFixed(1), x1 = (L + (i + 1) * bw - 1).toFixed(1);
+      lijn += `${i ? "L" : "M"}${x0},${ty} L${x1},${ty} `;
+      if (!allesGesaldeerd) punten += `<circle class="terug-punt" cx="${x + w / 2}" cy="${ty}" r="2.6"/>`;
     });
+    const terugLaag = allesGesaldeerd ? ""
+      : `<path class="terug-lijn" d="${lijn}"/>${punten}`;
     const defs = `<linearGradient id="kl-groen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#38d9a9"/><stop offset="1" stop-color="#0ca678"/></linearGradient>
       <linearGradient id="kl-rood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff6b6b"/><stop offset="1" stop-color="#c92a2a"/></linearGradient>
       <linearGradient id="kl-grijs" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ced4da"/><stop offset="1" stop-color="#868e96"/></linearGradient>`;
     return `<svg class="grafiek${this._animeer ? " anim" : ""}" viewBox="0 0 ${B} ${H}" role="img" aria-label="Uurprijzen">
-      <defs>${defs}</defs>${raster}<line class="gem" x1="${L}" x2="${B - R}" y1="${y(gem)}" y2="${y(gem)}"/>${staven}${labels}</svg>
-      <div class="legenda"><span><i style="background:#20c997"></i>Uurprijs</span><span><i style="background:#f03e3e"></i>Duurste uren</span><span><i style="background:#adb5bd"></i>Gekozen uur</span>
-        <span><i style="background:transparent;border:1.5px dashed var(--secondary-text-color)"></i>Gemiddelde</span>
+      <defs>${defs}</defs>${raster}<line class="gem" x1="${L}" x2="${B - R}" y1="${y(gem)}" y2="${y(gem)}"/>${staven}${terugLaag}${labels}</svg>
+      <div class="legenda"><span><i style="background:#20c997"></i>Afname</span><span><i style="background:#f03e3e"></i>Duurste uren</span>
+        <span><i style="background:${TERUG};border-radius:2px;height:3px"></i>${allesGesaldeerd ? "Teruglevering = afname (salderen)" : "Teruglevering"}</span>
+        <span><i style="background:#adb5bd"></i>Gekozen uur</span>
+        <span><i style="background:transparent;border:1.5px dashed var(--secondary-text-color)"></i>Gemiddelde afname</span>
         <span><i style="background:var(--primary-text-color)"></i>Nu</span></div>`;
   }
 
@@ -460,18 +492,24 @@ class EnecoDashboardPanel extends HTMLElement {
       { naam: "Overheidsheffingen", v: u.energiebelasting, kleur: "#74c0fc", kleur2: "#1c7ed6" },
       { naam: "Inkoopvergoeding", v: u.inkoopvergoeding, kleur: "#ffd43b", kleur2: "#f59f00" },
     ];
-    const grootste = Math.max(...delen.map((d) => Math.abs(d.v)), 0.0001);
-    const rijen = delen.map((d) => `<div class="rij"><span class="post"><i style="background:${d.kleur}"></i>${d.naam}
+    const { salderen, verkoop } = this._terugInfo(u);
+    const terugDelen = salderen ? [] : [
+      { naam: "Marktprijs (incl. btw)", v: u.markt_incl, kleur: "#38d9a9", kleur2: "#0ca678" },
+      { naam: "Verkoopvergoeding", v: -verkoop, kleur: "#ffa8a8", kleur2: "#e03131" },
+    ];
+    const grootste = Math.max(...delen.concat(terugDelen).map((d) => Math.abs(d.v)), 0.0001);
+    const rij = (d) => `<div class="rij"><span class="post"><i style="background:${d.kleur}"></i>${d.naam}
         ${d.extra ? `<span class="sub"> · ${d.extra}</span>` : ""}
         <div class="balk"><b style="width:${(Math.abs(d.v) / grootste * 100).toFixed(1)}%;background:linear-gradient(90deg,${d.kleur},${d.kleur2})"></b></div></span>
-        <span>${euro5.format(d.v)}</span></div>`).join("");
-    const salderen = this._data.saldering_tot && u.start.slice(0, 10) < this._data.saldering_tot;
+        <span>${euro5.format(d.v)}</span></div>`;
     return `<div class="detail" aria-live="polite">
-      <div class="kop"><b>${u.uur}:00 – ${eind}:00</b><span>${euro5.format(u.totaal)}/kWh</span></div>
-      ${rijen}
-      <div class="rij"><span>Terugleverprijs</span><span>${euro5.format(u.terug)}</span></div>
-      <div class="hint">${salderen ? "Tot 1 januari 2027 krijg je voor teruglevering hetzelfde uurtarief (salderen)."
-        : "Teruglevering: marktprijs incl. btw min verkoopvergoeding."} Tik of klik op een staaf voor een ander uur.</div>
+      <div class="kop"><b>${u.uur}:00 – ${eind}:00</b><span></span></div>
+      <div class="sectie"><span><i style="background:#20c997"></i>Afname</span><span>${euro5.format(u.totaal)}/kWh</span></div>
+      ${delen.map(rij).join("")}
+      <div class="sectie"><span><i style="background:${TERUG}"></i>Teruglevering</span><span>${euro5.format(u.terug)}/kWh</span></div>
+      ${terugDelen.map(rij).join("")}
+      <div class="hint">${salderen ? "Tot 1 januari 2027 krijg je voor teruglevering hetzelfde uurtarief als voor afname (salderen)."
+        : "Teruglevering: marktprijs incl. btw min verkoopvergoeding. Zonder salderen krijg je geen energiebelasting terug."} Tik of klik op een staaf voor een ander uur.</div>
     </div>`;
   }
 
