@@ -708,6 +708,8 @@ def marktprijzen(prijs_van, dag: date, tarieven: Tarieven, tz: ZoneInfo) -> list
                 "inkoopvergoeding": round(inkoop, 5),
                 "totaal": round(totaal, 5),
                 "terug": round(totaal if salderen else incl - verkoop, 5),
+                "verkoopvergoeding": 0.0 if salderen else round(verkoop, 5),
+                "salderen": salderen,
             })
         t += timedelta(hours=1)
     return uit
