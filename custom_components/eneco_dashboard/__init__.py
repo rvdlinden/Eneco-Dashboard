@@ -41,7 +41,7 @@ from .prijzen import PrijsCache
 _LOGGER = logging.getLogger(__name__)
 MAP = Path(__file__).parent
 FRONTEND_DIR = MAP / "frontend"
-PLATFORMS = [Platform.SENSOR]
+PLATFORMS = [Platform.BINARY_SENSOR, Platform.SENSOR]
 
 type EnecoConfigEntry = ConfigEntry[EnecoCoordinator]
 

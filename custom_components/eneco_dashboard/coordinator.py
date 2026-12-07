@@ -312,6 +312,9 @@ class EnecoCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         resultaat["agenda_fout"] = self.agenda_fout if resultaat["bron"] == "agenda" else None
         resultaat["volgende"] = ({"start": komend[0][0].astimezone(tz).isoformat(),
                                   "eind": komend[0][1].astimezone(tz).isoformat()} if komend else None)
+        # lopende en komende momenten (twee weken), voor de sensoren die op begin en eind wisselen
+        resultaat["komende"] = [{"start": s0.astimezone(tz).isoformat(), "eind": s1.astimezone(tz).isoformat()}
+                                for s0, s1, _ in komend]
         return resultaat
 
     async def _async_update_data(self) -> dict[str, Any]:

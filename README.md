@@ -63,8 +63,31 @@ Het tabblad **Markt** in de grafiek toont de uurprijzen van **vandaag** en, zodr
 gepubliceerd (meestal rond 13:00), van **morgen**. Per uur is de prijs opgebouwd zoals Eneco hem
 toont: marktprijs incl. btw + overheidsheffingen (energiebelasting) + inkoopvergoeding. Tik of klik
 op een uur voor de opbouw en de terugleverprijs (tot 1-1-2027 gelijk aan het uurtarief door het
-salderen, daarna marktprijs incl. btw min verkoopvergoeding). De vijf duurste uren zijn rood en
-gemarkeerd met ↑, de drie goedkoopste met ↓; de stippellijn is het daggemiddelde.
+salderen, daarna marktprijs incl. btw min verkoopvergoeding). De staven zijn de afnameprijs, de vijf
+duurste uren zijn rood; zonder salderen staat de terugleverprijs als gele lijn in de grafiek. De
+stippellijn is het daggemiddelde.
+
+### Prijzen en tarieven als entiteiten
+
+Voor je eigen automations (batterij laden, apparaten plannen) en het Energie-dashboard. De prijs-
+entiteiten wisselen zelf op elk heel uur en HappyPower op begin en eind van het moment; ze wachten
+niet op de berekening die elk kwartier draait. Er worden geen extra prijzen opgevraagd.
+
+| Entiteit | Betekenis |
+|---|---|
+| `sensor.eneco_dashboard_prijs_afname` | all-in prijs van dit uur (EUR/kWh). Attributen: `markt`, `btw`, `energiebelasting`, `inkoopvergoeding`, `salderen`, en `vandaag` / `morgen` als lijst `[{start, prijs}]` |
+| `sensor.eneco_dashboard_prijs_teruglevering` | terugleverprijs van dit uur: tijdens salderen gelijk aan de all-in prijs, daarna marktprijs incl. btw min verkoopvergoeding. Zelfde attributen, plus `verkoopvergoeding` |
+| `sensor.eneco_dashboard_laagste_prijs` / `_hoogste_prijs` | all-in prijs van het goedkoopste en duurste uur van vandaag, met `start` en `eind` |
+| `binary_sensor.eneco_dashboard_prijzen_morgen` | aan zodra de prijzen van morgen bekend zijn |
+| `binary_sensor.eneco_dashboard_happypower_actief` | aan tijdens een HappyPower-moment |
+| `sensor.eneco_dashboard_happypower_volgende` | start van het volgende HappyPower-moment (tijdstip), met `eind` |
+| `sensor.eneco_dashboard_inkoopvergoeding`, `_verkoopvergoeding`, `_energiebelasting`, `_btw_procent` | tarieven die vandaag gelden (diagnostisch) |
+| `binary_sensor.eneco_dashboard_tarieven_compleet` | probleem-sensor: aan als er tarieven ontbreken, met de lijst in `ontbrekende_tarieven` |
+
+De prijs-sensoren hebben eenheid EUR/kWh en `state_class: measurement`, zodat je ze in het
+Energie-dashboard als prijs kunt kiezen. De lijsten `vandaag` en `morgen` worden niet in de database
+opgeslagen. Voorbeeld in een template: het goedkoopste uur van morgen is
+`{{ state_attr('sensor.eneco_dashboard_prijs_afname', 'morgen') | sort(attribute='prijs') | map(attribute='start') | first }}`.
 
 ## HappyPower
 
