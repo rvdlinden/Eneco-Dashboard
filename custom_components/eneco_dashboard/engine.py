@@ -563,17 +563,30 @@ def happypower_maanden(start: date) -> tuple[date, date]:
     return eerste, laatste
 
 
-def happypower_momenten(schemas: list[dict[str, Any]], van: date, tot: date, tz: ZoneInfo) -> list[tuple[datetime, datetime, float]]:
+def happypower_momenten(
+    schemas: list[dict[str, Any]],
+    van: date,
+    tot: date,
+    tz: ZoneInfo,
+    agenda: list[tuple[datetime, datetime]] | None = None,
+) -> list[tuple[datetime, datetime, float]]:
     """Alle momenten (start, eind, nominale duur in uren) met een datum in [van, tot].
 
     ``schemas``: [{"vanaf": "2026-03-30", "dag": 6, "start": "01:00", "eind": "02:30"}, ...];
     elk schema geldt vanaf zijn datum tot het volgende. ``dag``: 0 = maandag ... 6 = zondag.
+    Een schema ``{"vanaf": ..., "agenda": True}`` neemt in zijn periode de momenten uit ``agenda``
+    over: (start, eind) van de HappyPower-afspraken in de agenda.
     """
     reeks = sorted((s for s in schemas if s.get("vanaf")), key=lambda s: str(s["vanaf"]))
     uit = []
     for i, schema in enumerate(reeks):
         begin = max(van, _datum(schema["vanaf"]))
         einde = min(tot, _datum(reeks[i + 1]["vanaf"]) - timedelta(days=1)) if i + 1 < len(reeks) else tot
+        if schema.get("agenda"):
+            for s0, s1 in sorted(set(agenda or [])):
+                if begin <= s0.astimezone(tz).date() <= einde and s1 > s0:
+                    uit.append((s0, s1, round((s1 - s0).total_seconds() / 3600, 4)))
+            continue
         t0, t1 = _tijd(schema["start"]), _tijd(schema["eind"])
         duur = ((t1.hour * 60 + t1.minute) - (t0.hour * 60 + t0.minute)) % (24 * 60) / 60 or 24.0
         d = begin + timedelta(days=(int(schema["dag"]) - begin.weekday()) % 7)

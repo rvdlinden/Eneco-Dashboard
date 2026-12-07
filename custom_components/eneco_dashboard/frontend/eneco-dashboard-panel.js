@@ -585,10 +585,18 @@ class EnecoDashboardPanel extends HTMLElement {
     const rijen = [...hp.per_maand].reverse().map((m) => `<tr><td>${esc(m.naam)}${m.voorlopig ? " <span class=\"sub\">(loopt nog)</span>" : ""}</td>
       <td>${m.gebruikt}/${m.momenten}</td><td>${getal(m.kwh, 2)} kWh</td><td>${getal(m.kwh_korting, 2)} kWh</td>
       <td>${euro5.format(m.tarief)}</td><td><b>${euro.format(m.korting)}</b></td></tr>`).join("");
+    const v = hp.volgende;
+    const bron = hp.bron === "agenda" ? `uit de agenda${hp.agenda ? ` (${esc(hp.agenda)})` : ""}` : "vast moment uit de instellingen";
+    const volgende = v ? `<p class="uitleg">Volgende moment: <b>${WEEKDAGEN[datum(v.start).getDay()]} ${lang(v.start)}, ${v.start.slice(11, 16)}–${v.eind.slice(11, 16)}</b> · ${bron}.</p>`
+      : `<p class="uitleg">Geen HappyPower-moment in de komende twee weken gevonden (${bron}).</p>`;
+    const agendaFout = hp.agenda_fout === "niet_bereikbaar"
+      ? `<div class="melding">De HappyPower-agenda is nu niet te lezen; het dashboard rekent met de momenten die het eerder uit de agenda heeft bewaard.</div>`
+      : hp.agenda_fout === "geen_agenda" ? `<div class="melding">HappyPower staat op 'Volg de agenda', maar er is geen agenda gekozen. Kies die via Configureren.</div>` : "";
     const schatting = hp.schattingen
       ? `<p class="uitleg">${hp.schattingen} moment(en) zijn geschat uit uurtotalen, omdat de kwartierdata van toen niet meer beschikbaar was.
          Nieuwe momenten worden per kwartier gemeten en bewaard.</p>` : "";
     return `<div class="kaart"><details><summary>HappyPower per maand</summary>
+      ${volgende}${agendaFout}
       <div class="tabel"><table><thead><tr><th>Maand</th><th>Momenten</th><th>Afname</th><th>Met korting</th><th>Gem. tarief</th><th>Korting</th></tr></thead>
       <tbody>${rijen}<tr class="som"><td>Totaal</td><td>${hp.gebruikt}/${hp.momenten}</td><td>${getal(hp.kwh, 2)} kWh</td>
       <td>${getal(hp.kwh_korting, 2)} kWh</td><td></td><td>${euro.format(hp.korting)}</td></tr></tbody></table></div>

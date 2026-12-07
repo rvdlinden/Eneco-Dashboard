@@ -62,7 +62,9 @@
           "happypower_eerder": "HappyPower: earlier moments",
           "sidebar_title": "Sidebar title",
           "sidebar_icon": "Icon",
-          "require_admin": "Visible to administrators only"
+          "require_admin": "Visible to administrators only",
+          "happypower_agenda": "HappyPower: calendar",
+          "happypower_agenda_tekst": "HappyPower: event title"
         },
         "data_description": {
           "afname_sensoren": "The total readings of your smart meter, e.g. consumption tariff 1 and tariff 2.",
@@ -79,7 +81,10 @@
           "happypower": "Eneco HappyPower: a weekly moment with free electricity. The discount appears on your annual statement.",
           "happypower_vanaf": "The date this moment applies from (first time: the week you activated HappyPower). When you change the moment, the old one is kept below automatically; if you do not change this date, the new moment applies from today.",
           "happypower_max_per_uur": "Eneco discounts up to 2.5 kWh per HappyPower hour (90 minutes = 3.75 kWh).",
-          "happypower_eerder": "Maintained automatically. Per moment: from, day (0 = Monday … 6 = Sunday), start and end."
+          "happypower_eerder": "Maintained automatically. Per moment: from, day (0 = Monday … 6 = Sunday), start and end.",
+          "happypower_agenda": "Calendar with your HappyPower events. Used when the day is set to 'Follow the calendar'.",
+          "happypower_agenda_tekst": "Events whose title contains this text (case-insensitive) count as a HappyPower moment.",
+          "happypower_dag": "Choose 'Follow the calendar' to take the moments from the calendar. A fixed day with times overrides the calendar."
         }
       }
     },
@@ -88,7 +93,8 @@
       "dubbele_sensor": "A sensor cannot be both consumption and return delivery.",
       "geen_nordpool": "Choose your Nord Pool integration. Add the Nord Pool integration first if you do not have it yet.",
       "geen_ingangsdatum": "Enter the date HappyPower applies from.",
-      "geen_lijst": "Earlier moments must be a list."
+      "geen_lijst": "Earlier moments must be a list.",
+      "geen_agenda": "Choose the calendar with your HappyPower events, or choose a fixed day."
     }
   },
   "selector": {
@@ -123,6 +129,7 @@
     },
     "weekdag": {
       "options": {
+        "agenda": "Follow the calendar",
         "0": "Monday",
         "1": "Tuesday",
         "2": "Wednesday",

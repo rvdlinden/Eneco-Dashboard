@@ -27,6 +27,8 @@ from .const import (
     CONF_AFREKENMAAND,
     CONF_EIGEN_SYSTEEMBEHEER,
     CONF_HP_AAN,
+    CONF_HP_AGENDA,
+    CONF_HP_AGENDA_TEKST,
     CONF_HP_DAG,
     CONF_HP_EERDER,
     CONF_HP_EIND,
@@ -39,6 +41,7 @@ from .const import (
     DEFAULTS,
     DOMAIN,
     EIGEN,
+    HP_AGENDA,
     UPDATE_MINUTEN,
 )
 from .prijzen import PrijsCache, _als_datetime, uur_sleutel
@@ -53,11 +56,43 @@ def optie(entry: ConfigEntry, sleutel: str) -> Any:
 
 
 def happypower_schemas(entry: ConfigEntry) -> list[dict[str, Any]]:
-    """Alle HappyPower-momenten met hun ingangsdatum: eerdere plus het huidige."""
-    huidig = {"vanaf": optie(entry, CONF_HP_VANAF), "dag": int(optie(entry, CONF_HP_DAG)),
-              "start": optie(entry, CONF_HP_START), "eind": optie(entry, CONF_HP_EIND)}
+    """Alle HappyPower-momenten met hun ingangsdatum: eerdere plus het huidige.
+
+    Staat de dag op "agenda", dan komt het huidige moment uit de HappyPower-afspraken in de agenda.
+    Een vast ingevulde dag met tijden gaat daar boven: dan wordt de agenda niet gebruikt.
+    """
+    vanaf = optie(entry, CONF_HP_VANAF)
+    if str(optie(entry, CONF_HP_DAG)) == HP_AGENDA:
+        huidig: dict[str, Any] = {"vanaf": vanaf, "agenda": True}
+    else:
+        huidig = {"vanaf": vanaf, "dag": int(optie(entry, CONF_HP_DAG)),
+                  "start": optie(entry, CONF_HP_START), "eind": optie(entry, CONF_HP_EIND)}
     eerder = [s for s in (optie(entry, CONF_HP_EERDER) or []) if isinstance(s, dict) and s.get("vanaf")]
     return eerder + ([huidig] if huidig["vanaf"] else [])
+
+
+def agenda_momenten(antwoord: dict[str, Any], tekst: str) -> list[tuple[datetime, datetime]]:
+    """(start, eind) van de afspraken uit calendar.get_events waarvan de titel ``tekst`` bevat.
+
+    Hele-dag-afspraken tellen niet mee: een HappyPower-moment heeft altijd een begin- en eindtijd.
+    """
+    zoek = (tekst or "").strip().casefold()
+    uit = set()
+    for agenda in (antwoord or {}).values():
+        for afspraak in (agenda or {}).get("events", []):
+            if zoek and zoek not in str(afspraak.get("summary") or "").casefold():
+                continue
+            s0, s1 = str(afspraak.get("start") or ""), str(afspraak.get("end") or "")
+            if len(s0) <= 10 or len(s1) <= 10:
+                continue
+            begin, eind = dt_util.parse_datetime(s0), dt_util.parse_datetime(s1)
+            if begin is None or eind is None or eind <= begin:
+                continue
+            if begin.tzinfo is None:
+                begin = begin.replace(tzinfo=dt_util.get_default_time_zone())
+                eind = eind.replace(tzinfo=dt_util.get_default_time_zone())
+            uit.add((begin, eind))
+    return sorted(uit)
 
 
 def lees_jaarbedragen(tekst: str) -> dict[int, float]:
@@ -91,6 +126,10 @@ class EnecoCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # kWh per HappyPower-moment uit kwartierdata; HA bewaart 5-minutenstatistieken maar kort
         self._hp_store: Store = Store(hass, 1, f"{DOMAIN}.happypower")
         self._hp_cache: dict[str, float] | None = None
+        # HappyPower-afspraken uit de agenda; voorbije momenten blijven bewaard, ook als de agenda ze kwijtraakt
+        self._agenda_store: Store = Store(hass, 1, f"{DOMAIN}.happypower_agenda")
+        self._agenda_cache: dict[str, str] | None = None
+        self.agenda_fout: str | None = None
 
     async def _async_statistieken(self, begin: datetime, eind: datetime, periode: str) -> dict[str, list[dict]]:
         ids = set(self.afname) | set(self.terug)
@@ -212,23 +251,68 @@ class EnecoCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         kwh = sum(seg["kwh"] for seg in segmenten)
         return kwh, segmenten, ("uur" if precies and s1 <= nu else "schatting" if s1 <= nu else "lopend")
 
+    async def _async_agenda(self, schemas: list[dict[str, Any]], van, nu: datetime, tz) -> list[tuple[datetime, datetime]]:
+        """HappyPower-afspraken uit de gekozen agenda, van ``van`` tot twee weken vooruit."""
+        if not any(s.get("agenda") for s in schemas):
+            return []
+        if self._agenda_cache is None:
+            self._agenda_cache = dict(await self._agenda_store.async_load() or {})
+        agenda = optie(self.entry, CONF_HP_AGENDA)
+        self.agenda_fout = None
+        gevonden: list[tuple[datetime, datetime]] = []
+        if not agenda:
+            self.agenda_fout = "geen_agenda"
+        else:
+            begin = datetime.combine(van, datetime.min.time(), tz)
+            try:
+                antwoord = await self.hass.services.async_call(
+                    "calendar", "get_events",
+                    {"entity_id": agenda, "start_date_time": begin.isoformat(),
+                     "end_date_time": (nu + timedelta(days=15)).isoformat()},
+                    blocking=True, return_response=True,
+                )
+                gevonden = agenda_momenten(antwoord, optie(self.entry, CONF_HP_AGENDA_TEKST))
+            except Exception as err:  # noqa: BLE001
+                _LOGGER.warning("HappyPower-agenda %s niet te lezen: %s", agenda, err)
+                self.agenda_fout = "niet_bereikbaar"
+        if self.agenda_fout is None:
+            # toekomst volgt de agenda; het verleden blijft zoals het was (ook als een afspraak later verdwijnt)
+            nieuw = {k: v for k, v in self._agenda_cache.items() if datetime.fromisoformat(k) <= nu}
+            for s0, s1 in gevonden:
+                nieuw[s0.astimezone(timezone.utc).isoformat()] = s1.astimezone(timezone.utc).isoformat()
+            if nieuw != self._agenda_cache:
+                self._agenda_cache = nieuw
+                await self._agenda_store.async_save(nieuw)
+        return sorted((datetime.fromisoformat(k).astimezone(tz), datetime.fromisoformat(v).astimezone(tz))
+                      for k, v in self._agenda_cache.items())
+
     async def _async_happypower(self, uren: list[engine.Uur], start, nu: datetime, tz) -> dict[str, Any] | None:
         if not optie(self.entry, CONF_HP_AAN):
             return None
         schemas = happypower_schemas(self.entry)
         eerste, laatste = engine.happypower_maanden(start)
         tot = min(nu.astimezone(tz).date(), engine._maand_plus(laatste, 1) - timedelta(days=1))
+        agenda = await self._async_agenda(schemas, eerste, nu, tz)
         afname_per_uur = {uur_sleutel(u.start): u.afname for u in uren}
         momenten = []
-        for s0, s1, duur in engine.happypower_momenten(schemas, eerste, tot, tz):
+        for s0, s1, duur in engine.happypower_momenten(schemas, eerste, tot, tz, agenda):
             if s0 > nu:
                 continue
             kwh, segmenten, bron = await self._async_hp_kwh(s0, s1, nu, afname_per_uur)
             momenten.append({"start": s0, "eind": s1, "duur": duur, "kwh": kwh, "segmenten": segmenten, "bron": bron})
-        return await self.hass.async_add_executor_job(
+        resultaat = await self.hass.async_add_executor_job(
             engine.bereken_happypower, momenten, uren, self.tarieven, start, nu, tz,
             float(optie(self.entry, CONF_HP_MAX) or 2.5),
         )
+        komend = [m for m in engine.happypower_momenten(schemas, nu.astimezone(tz).date(),
+                                                        nu.astimezone(tz).date() + timedelta(days=14), tz, agenda)
+                  if m[1] > nu]
+        resultaat["bron"] = "agenda" if schemas and schemas[-1].get("agenda") else "vast"
+        resultaat["agenda"] = optie(self.entry, CONF_HP_AGENDA) if resultaat["bron"] == "agenda" else None
+        resultaat["agenda_fout"] = self.agenda_fout if resultaat["bron"] == "agenda" else None
+        resultaat["volgende"] = ({"start": komend[0][0].astimezone(tz).isoformat(),
+                                  "eind": komend[0][1].astimezone(tz).isoformat()} if komend else None)
+        return resultaat
 
     async def _async_update_data(self) -> dict[str, Any]:
         tz = dt_util.get_default_time_zone()

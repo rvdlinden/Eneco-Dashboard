@@ -30,6 +30,9 @@ CONF_HP_EIND = "happypower_eind"
 CONF_HP_VANAF = "happypower_vanaf"
 CONF_HP_MAX = "happypower_max_per_uur"
 CONF_HP_EERDER = "happypower_eerder"
+CONF_HP_AGENDA = "happypower_agenda"
+CONF_HP_AGENDA_TEKST = "happypower_agenda_tekst"
+HP_AGENDA = "agenda"   # waarde van happypower_dag: momenten uit de agenda halen
 # Paneel
 CONF_TITLE = "sidebar_title"
 CONF_ICON = "sidebar_icon"
@@ -59,6 +62,8 @@ DEFAULTS = {
     CONF_HP_VANAF: None,
     CONF_HP_MAX: 2.5,
     CONF_HP_EERDER: [],
+    CONF_HP_AGENDA: None,
+    CONF_HP_AGENDA_TEKST: "HappyPower",
     CONF_TITLE: "Eneco",
     CONF_ICON: "mdi:lightning-bolt-circle",
     CONF_ADMIN_ONLY: False,
