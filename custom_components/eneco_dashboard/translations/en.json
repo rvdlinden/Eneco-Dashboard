@@ -165,6 +165,44 @@
       },
       "happypower_uren": {
         "name": "HappyPower hours"
+      },
+      "prijs_afname": {
+        "name": "Purchase price"
+      },
+      "prijs_teruglevering": {
+        "name": "Feed-in price"
+      },
+      "laagste_prijs": {
+        "name": "Lowest price today"
+      },
+      "hoogste_prijs": {
+        "name": "Highest price today"
+      },
+      "inkoopvergoeding": {
+        "name": "Purchase fee"
+      },
+      "verkoopvergoeding": {
+        "name": "Sales fee"
+      },
+      "energiebelasting": {
+        "name": "Energy tax"
+      },
+      "btw_procent": {
+        "name": "VAT"
+      },
+      "happypower_volgende": {
+        "name": "Next HappyPower moment"
+      }
+    },
+    "binary_sensor": {
+      "prijzen_morgen": {
+        "name": "Prices tomorrow available"
+      },
+      "tarieven_compleet": {
+        "name": "Tariffs complete"
+      },
+      "happypower_actief": {
+        "name": "HappyPower active"
       }
     }
   }
