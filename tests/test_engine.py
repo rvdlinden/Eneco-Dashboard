@@ -276,3 +276,18 @@ def test_marktprijzen_zomertijd_en_ontbrekend():
     okt = engine.marktprijzen(lambda _: 0.10, date(2026, 10, 25), t, TZ)
     assert len(okt) == 25 and [u["uur"] for u in okt].count("02") == 2
     assert engine.marktprijzen(lambda _: None, date(2026, 12, 5), t, TZ) == []
+
+
+def test_happypower_momenten_uit_agenda_na_vast_moment():
+    schemas = [{"vanaf": "2026-03-30", "dag": 6, "start": "01:00", "eind": "02:30"},
+               {"vanaf": "2026-12-07", "agenda": True}]
+    agenda = [
+        (datetime(2026, 12, 6, 1, 16, tzinfo=TZ), datetime(2026, 12, 6, 2, 30, tzinfo=TZ)),   # vóór de wissel: telt niet
+        (datetime(2026, 12, 13, 1, 0, tzinfo=TZ), datetime(2026, 12, 13, 2, 30, tzinfo=TZ)),
+        (datetime(2026, 12, 14, 2, 0, tzinfo=TZ), datetime(2026, 12, 14, 3, 30, tzinfo=TZ)),
+    ]
+    uit = engine.happypower_momenten(schemas, date(2026, 11, 29), date(2026, 12, 20), TZ, agenda)
+    assert [(s0.strftime("%a %d %H:%M"), duur) for s0, _, duur in uit] == [
+        ("Sun 29 01:00", 1.5), ("Sun 06 01:00", 1.5), ("Sun 13 01:00", 1.5), ("Mon 14 02:00", 1.5)]
+    # zonder agenda-afspraken geen momenten na de wissel
+    assert len(engine.happypower_momenten(schemas, date(2026, 12, 7), date(2026, 12, 20), TZ)) == 0

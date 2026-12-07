@@ -62,7 +62,9 @@
           "happypower_eerder": "HappyPower: eerdere momenten",
           "sidebar_title": "Titel in de zijbalk",
           "sidebar_icon": "Icoon",
-          "require_admin": "Alleen zichtbaar voor beheerders"
+          "require_admin": "Alleen zichtbaar voor beheerders",
+          "happypower_agenda": "HappyPower: agenda",
+          "happypower_agenda_tekst": "HappyPower: titel van de afspraak"
         },
         "data_description": {
           "afname_sensoren": "De totaalstanden van je slimme meter, bijvoorbeeld afname tarief 1 en tarief 2.",
@@ -79,7 +81,10 @@
           "happypower": "Eneco HappyPower: elke week een moment met stroom cadeau. De korting komt op je jaarnota.",
           "happypower_vanaf": "De datum vanaf wanneer dit moment geldt (de eerste keer: de week waarin je HappyPower activeerde). Verander je het moment, dan bewaart de integratie het oude moment automatisch hieronder; pas je deze datum niet aan, dan geldt het nieuwe moment vanaf vandaag.",
           "happypower_max_per_uur": "Eneco geeft tot 2,5 kWh per HappyPower-uur korting (90 minuten = 3,75 kWh).",
-          "happypower_eerder": "Wordt automatisch bijgehouden. Per moment: vanaf, dag (0 = maandag … 6 = zondag), start en eind."
+          "happypower_eerder": "Wordt automatisch bijgehouden. Per moment: vanaf, dag (0 = maandag … 6 = zondag), start en eind.",
+          "happypower_agenda": "Agenda met je HappyPower-afspraken. Wordt gebruikt als de dag op 'Volg de agenda' staat.",
+          "happypower_agenda_tekst": "Afspraken waarvan de titel deze tekst bevat (hoofdletters maken niet uit) tellen als HappyPower-moment.",
+          "happypower_dag": "Kies 'Volg de agenda' om de momenten uit de agenda te halen. Kies je een vaste dag met tijden, dan gaat die boven de agenda."
         }
       }
     },
@@ -88,7 +93,8 @@
       "dubbele_sensor": "Een sensor kan niet zowel afname als teruglevering zijn.",
       "geen_nordpool": "Kies je Nord Pool-koppeling. Voeg eerst de Nord Pool-integratie toe als je die nog niet hebt.",
       "geen_ingangsdatum": "Vul de datum in vanaf wanneer HappyPower geldt.",
-      "geen_lijst": "Eerdere momenten moeten een lijst zijn."
+      "geen_lijst": "Eerdere momenten moeten een lijst zijn.",
+      "geen_agenda": "Kies de agenda met je HappyPower-afspraken, of kies een vaste dag."
     }
   },
   "selector": {
@@ -123,6 +129,7 @@
     },
     "weekdag": {
       "options": {
+        "agenda": "Volg de agenda",
         "0": "maandag",
         "1": "dinsdag",
         "2": "woensdag",

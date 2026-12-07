@@ -83,6 +83,12 @@ Doe je mee met **Eneco HappyPower** (elke week een moment met stroom cadeau)? Ze
   geschat uit uurtotalen; het paneel laat zien hoeveel.
 - Verander je je moment, pas het dan gewoon aan in de opties: het oude moment wordt automatisch
   bewaard met zijn periode.
+- **Moment uit je agenda**: zet de dag op *Volg de agenda* en kies een agenda (`calendar.*`). Elke
+  afspraak waarvan de titel de ingestelde tekst bevat (standaard "HappyPower", hoofdletters maken niet
+  uit) telt als moment, met de begin- en eindtijd van de afspraak. Zo volgt het dashboard vanzelf als
+  je je moment bij Eneco verzet. Kies je weer een vaste dag met tijden, dan gaat die boven de agenda.
+  Voorbije momenten worden bewaard, ook als de afspraak later uit de agenda verdwijnt; het paneel
+  laat het volgende moment zien.
 - Tegels voor de HappyPower-uren en de verwachte korting, een overzicht per maand, en één regel
   *Korting HappyPower* in de nota-weergave (die telt mee in het totaal en in "je krijgt terug"). In de
   dag-, week- en maandgrafiek staat de korting niet, omdat Eneco hem pas op de jaarnota verrekent.
