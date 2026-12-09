@@ -80,7 +80,7 @@
           "tarieven_aanvulling": "Zelfde opbouw als tarieven.json, bijvoorbeeld een nieuwe inkoopvergoeding met ingangsdatum. Zie de README.",
           "happypower": "Eneco HappyPower: elke week een moment met stroom cadeau. De korting komt op je jaarnota.",
           "happypower_vanaf": "De datum vanaf wanneer dit moment geldt (de eerste keer: de week waarin je HappyPower activeerde). Verander je het moment, dan bewaart de integratie het oude moment automatisch hieronder; pas je deze datum niet aan, dan geldt het nieuwe moment vanaf vandaag.",
-          "happypower_max_per_uur": "Eneco geeft tot 2,5 kWh per HappyPower-uur korting (90 minuten = 3,75 kWh).",
+          "happypower_max_per_uur": "Eneco geeft tot 2,5 kWh per uur korting, getoetst per kwartier: 0,625 kWh per kwartier (90 minuten = 3,75 kWh).",
           "happypower_eerder": "Wordt automatisch bijgehouden. Per moment: vanaf, dag (0 = maandag … 6 = zondag), start en eind.",
           "happypower_agenda": "Agenda met je HappyPower-afspraken. Wordt gebruikt als de dag op 'Volg de agenda' staat.",
           "happypower_agenda_tekst": "Afspraken waarvan de titel deze tekst bevat (hoofdletters maken niet uit) tellen als HappyPower-moment.",

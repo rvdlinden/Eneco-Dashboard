@@ -203,3 +203,66 @@ async def test_happypower_uit_agenda(hass: HomeAssistant, freezer: FrozenDateTim
     await entry.runtime_data.async_refresh()
     hp2 = entry.runtime_data.data["happypower"]
     assert hp2["agenda_fout"] == "niet_bereikbaar" and hp2["uren"] == pytest.approx(uren)
+
+
+async def test_happypower_plafond_per_kwartier(hass: HomeAssistant, freezer: FrozenDateTimeFactory, hass_storage) -> None:
+    """Eneco toetst 0,625 kWh per klokkwartier; oudere waarden per klokuur blijven staan als de 5-minutendata weg is."""
+    await hass.config.async_set_time_zone("Europe/Amsterdam")
+    tz = dt_util.get_default_time_zone()
+    freezer.move_to("2026-06-15T10:00:00+02:00")
+
+    async def nordpool(call: ServiceCall):
+        dag = datetime.fromisoformat(call.data["date"]).date()
+        begin = datetime(dag.year, dag.month, dag.day, tzinfo=tz).astimezone(timezone.utc)
+        return {"NL": [{"start": (begin + timedelta(hours=h)).isoformat(), "price": 100.0} for h in range(25)]}
+    hass.services.async_register("nordpool", "get_price_indices_for_date", nordpool, supports_response=SupportsResponse.ONLY)
+
+    stats, som = [], 1000.0
+    t = datetime(2026, 4, 30, 21, tzinfo=timezone.utc)
+    while t < datetime(2026, 6, 15, 7, tzinfo=timezone.utc):
+        som += 0.5
+        stats.append(StatisticData(start=t, state=som, sum=som))
+        t += timedelta(hours=1)
+    async_import_statistics(hass, _meta(), stats)
+
+    # zondag 14 juni 01:00-02:30: kwartieren afwisselend 0,9 en 0,3 kWh (0,3 en 0,1 per 5 minuten).
+    # Per klokuur 2,4 en 1,2 kWh: onder 2,5 en 1,25, dus per uur zou alles (3,6) meetellen.
+    # Per kwartier: 3 x 0,625 + 3 x 0,3 = 2,775 kWh.
+    kort, som5 = [], 5000.0
+    t = datetime(2026, 6, 14, 1, tzinfo=tz).astimezone(timezone.utc) - timedelta(minutes=5)
+    kort.append(StatisticData(start=t, state=som5, sum=som5))
+    for i in range(18):
+        t += timedelta(minutes=5)
+        som5 += 0.3 if (i // 3) % 2 == 0 else 0.1
+        kort.append(StatisticData(start=t, state=som5, sum=som5))
+    get_instance(hass).queue_task(ImportStatisticsTask(_meta(), kort, StatisticsShortTerm))
+    await async_wait_recording_done(hass)
+
+    # bewaard door een oudere versie, per klokuur: 14 juni (5-minutendata nog aanwezig) en 7 juni (opgeruimd)
+    oud = {"kwh": 3.6, "segmenten": [{"uren": 1.0, "kwh": 2.4}, {"uren": 0.5, "kwh": 1.2}]}
+    hass_storage["eneco_dashboard.happypower"] = {"version": 1, "minor_version": 1, "key": "eneco_dashboard.happypower", "data": {
+        "2026-06-13T23:00:00+00:00": oud,
+        "2026-06-06T23:00:00+00:00": {"kwh": 3.0, "segmenten": [{"uren": 1.0, "kwh": 2.6}, {"uren": 0.5, "kwh": 0.4}]},
+    }}
+
+    entry = MockConfigEntry(domain=DOMAIN, data={
+        "afname_sensoren": [AFNAME], "teruglever_sensoren": [], "nordpool_entry": "np1", "gebied": "NL",
+        "afrekendag": 19, "afrekenmaand": 5, "termijnbedrag": 70, "systeembeheerder": "stedin_3x25",
+    }, options={"happypower": True, "happypower_vanaf": "2026-03-30", "happypower_dag": 6,
+                "happypower_start": "01:00:00", "happypower_eind": "02:30:00", "happypower_max_per_uur": 2.5})
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    momenten = {m["start"][:10]: m for m in entry.runtime_data.data["happypower"]["laatste_momenten"]}
+    veertien = momenten["2026-06-14"]
+    assert veertien["bron"] == "kwartier"
+    assert veertien["kwh"] == pytest.approx(3.6) and veertien["kwh_korting"] == pytest.approx(2.775)
+    zeven = momenten["2026-06-07"]
+    assert zeven["bron"] == "klokuur" and zeven["kwh_korting"] == pytest.approx(2.5 + 0.4)
+    assert entry.runtime_data.data["happypower"]["per_klokuur"] >= 1
+
+    # 14 juni is opnieuw bewaard, nu per kwartier
+    bewaard = entry.runtime_data._hp_cache["2026-06-13T23:00:00+00:00"]
+    assert bewaard["blok"] == 15 and len(bewaard["segmenten"]) == 6
+    assert [s["kwh"] for s in bewaard["segmenten"]] == pytest.approx([0.9, 0.3, 0.9, 0.3, 0.9, 0.3])

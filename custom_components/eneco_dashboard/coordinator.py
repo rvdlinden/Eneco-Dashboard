@@ -175,6 +175,17 @@ class EnecoCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return sorted(uren, key=lambda u: u.start)
 
     @staticmethod
+    def _kwartieren(s0: datetime, s1: datetime) -> list[tuple[str, datetime, datetime]]:
+        """De klokkwartieren (UTC-sleutel, begin, eind) die een moment raakt, afgekapt op het moment."""
+        uit = []
+        t = s0.astimezone(timezone.utc)
+        t = t.replace(minute=t.minute - t.minute % 15, second=0, microsecond=0)
+        while t < s1:
+            uit.append((t.isoformat(), max(t, s0), min(t + timedelta(minutes=15), s1)))
+            t += timedelta(minutes=15)
+        return uit
+
+    @staticmethod
     def _klokuren(s0: datetime, s1: datetime) -> list[tuple[str, datetime, datetime]]:
         """De klokuren (UTC-sleutel, begin, eind) die een moment raakt, afgekapt op het moment."""
         uit = []
@@ -186,27 +197,31 @@ class EnecoCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def _async_hp_kwh(self, s0: datetime, s1: datetime, nu: datetime,
                             afname_per_uur: dict[str, float]) -> tuple[float, list[dict], str]:
-        """Netafname tijdens één HappyPower-moment, per klokuur (Eneco toetst het plafond per uur).
+        """Netafname tijdens één HappyPower-moment, per klokkwartier.
 
-        Eerst de bewaarde waarde; anders uit de 5-minutenstatistieken, en die bewaren zodra het
-        moment voorbij is; anders een schatting uit de uurtotalen naar rato van de overlap.
+        Eneco toetst het plafond per kwartier: 2,5 kWh per uur is 0,625 kWh per kwartier. Eerst de
+        bewaarde waarde; anders uit de 5-minutenstatistieken, en die bewaren zodra het moment voorbij
+        is; anders een schatting uit de uurtotalen naar rato van de overlap.
+
+        Waarden van vóór versie 1.6.0 zijn per klokuur bewaard. Zolang de 5-minutenstatistieken er
+        nog zijn (standaard 10 dagen) worden ze opnieuw per kwartier berekend; daarna blijft de
+        waarde per klokuur staan (bron "klokuur").
         """
         if self._hp_cache is None:
             self._hp_cache = dict(await self._hp_store.async_load() or {})
         sleutel = s0.astimezone(timezone.utc).isoformat()
         bewaard = self._hp_cache.get(sleutel)
-        if isinstance(bewaard, dict):
+        if isinstance(bewaard, dict) and bewaard.get("blok") == 15:
             return float(bewaard["kwh"]), list(bewaard["segmenten"]), "kwartier"
-        if isinstance(bewaard, (int, float)):   # bewaard door versie 1.1.0, zonder verdeling per uur
-            return float(bewaard), [], "kwartier"
 
+        blokken = self._kwartieren(s0, s1)
         klokuren = self._klokuren(s0, s1)
         eind = min(s1, nu)
         stap = timedelta(minutes=5)
         rijen = await get_instance(self.hass).async_add_executor_job(
             statistics_during_period, self.hass, s0 - stap, eind, set(self.afname), "5minute", None, {"sum"}
         ) if self.afname and eind > s0 else {}
-        per_uur: dict[str, float] = {k: 0.0 for k, _, _ in klokuren}
+        per_blok: dict[str, float] = {k: 0.0 for k, _, _ in blokken}
         compleet = bool(self.afname)
         for sid in self.afname:
             per_start = {}
@@ -224,21 +239,28 @@ class EnecoCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 if som is None:
                     compleet = False
                     break
-                per_uur[uur_sleutel(t)] = per_uur.get(uur_sleutel(t), 0.0) + som - vorige
+                blok = t.astimezone(timezone.utc)
+                blok = blok.replace(minute=blok.minute - blok.minute % 15, second=0, microsecond=0).isoformat()
+                per_blok[blok] = per_blok.get(blok, 0.0) + som - vorige
                 vorige = som
                 t += stap
             if not compleet or (s1 <= nu and t < s1):
                 compleet = False
                 break
         if compleet:
-            segmenten = [{"uren": round((b - a).total_seconds() / 3600, 4), "kwh": round(per_uur.get(k, 0.0), 4)}
-                         for k, a, b in klokuren]
+            segmenten = [{"uren": round((b - a).total_seconds() / 3600, 4), "kwh": round(per_blok.get(k, 0.0), 4)}
+                         for k, a, b in blokken]
             kwh = sum(seg["kwh"] for seg in segmenten)
             if s1 <= nu:
-                self._hp_cache[sleutel] = {"kwh": round(kwh, 4), "segmenten": segmenten}
+                self._hp_cache[sleutel] = {"kwh": round(kwh, 4), "segmenten": segmenten, "blok": 15}
                 await self._hp_store.async_save(self._hp_cache)
                 return kwh, segmenten, "kwartier"
             return kwh, segmenten, "lopend"
+        # eerder per klokuur bewaard en de 5-minutendata is opgeruimd: die waarde blijft staan
+        if isinstance(bewaard, dict):
+            return float(bewaard["kwh"]), list(bewaard["segmenten"]), "klokuur"
+        if isinstance(bewaard, (int, float)):   # bewaard door versie 1.1.0, zonder verdeling
+            return float(bewaard), [], "klokuur"
         # schatting uit uurdata: per klokuur naar rato van de overlap
         segmenten, precies = [], True
         for k, a, b in klokuren:
