@@ -96,8 +96,10 @@ Doe je mee met **Eneco HappyPower** (elke week een moment met stroom cadeau)? Ze
 (standaard 2,5 kWh).
 
 - Korting op de stroom die je tijdens het moment **van het net haalt** (eigen opwek telt eerst), tot
-  2,5 kWh **per klokuur** binnen het moment (01:00–02:30 is dus 01–02 uur tot 2,5 kWh en 02:00–02:30
-  tot 1,25 kWh, zoals Eneco het op de jaarnota toepast), tegen het **gemiddelde stroomtarief van die maand** (marktprijs incl.
+  2,5 kWh per uur, **getoetst per klokkwartier**: elk kwartier (:00, :15, :30, :45) binnen het moment
+  telt tot 0,625 kWh mee. 01:00–02:30 is dus 6 kwartieren van elk maximaal 0,625 kWh (samen 3,75 kWh);
+  verbruik je in één kwartier meer, dan telt het overschot niet mee, ook niet als een ander kwartier
+  van datzelfde uur onder 0,625 kWh bleef. De korting geldt tegen het **gemiddelde stroomtarief van die maand** (marktprijs incl.
   btw en inkoopvergoeding). Energiebelasting en vaste kosten blijven gelden.
 - Eneco verrekent per kalendermaand en zet de korting op de jaarnota: ontvang je de nota op of na de
   15e, dan t/m de maand ervoor. Bij een afrekendatum van 19 mei komt dus **mei t/m april** op de nota.

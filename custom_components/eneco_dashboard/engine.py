@@ -624,9 +624,10 @@ def bereken_happypower(
     """Korting per moment en per maand voor de jaarnota van de periode die op ``start`` begint.
 
     ``momenten``: [{"start": datetime, "eind": datetime, "duur": uren, "kwh": float | None,
-    "segmenten": [{"uren": deel van het klokuur, "kwh": float}], "bron": "kwartier" | "uur" |
-    "schatting" | "lopend"}]. Het plafond geldt per segment (klokuur): ``max_per_uur`` x deel van
-    het uur. Zonder segmenten geldt het plafond over het hele moment. ``uren`` moet ook de maanden
+    "segmenten": [{"uren": lengte in uren, "kwh": float}], "bron": "kwartier" | "klokuur" | "uur" |
+    "schatting" | "lopend"}]. Het plafond geldt per segment: ``max_per_uur`` x de lengte. Gemeten
+    momenten hebben segmenten per klokkwartier (0,625 kWh bij 2,5 kWh per uur), zoals Eneco toetst;
+    schattingen en oudere waarden per klokuur. Zonder segmenten geldt het plafond over het hele moment. ``uren`` moet ook de maanden
     vóór de periode bevatten die op de nota komen, voor het maandgemiddelde tarief.
     """
     eerste, laatste = happypower_maanden(start)
@@ -646,7 +647,7 @@ def bereken_happypower(
             "tot": _maand_plus(dag, 1).isoformat(),
             "momenten": 0, "gebruikt": 0, "uren": 0.0, "kwh": 0.0, "kwh_korting": 0.0,
             "tarief": tarief_per_maand.get(sleutel, {}).get("tarief", 0.0),
-            "voorlopig": sleutel == huidige_maand, "schattingen": 0,
+            "voorlopig": sleutel == huidige_maand, "schattingen": 0, "per_klokuur": 0,
         })
         kwh = max(0.0, float(m.get("kwh") or 0.0))
         plafond = max_per_uur * m["duur"]
@@ -663,6 +664,8 @@ def bereken_happypower(
             maand["uren"] += m["duur"]
         if m.get("bron") in ("schatting", "lopend"):
             maand["schattingen"] += 1
+        elif m.get("bron") in ("klokuur", "uur"):
+            maand["per_klokuur"] += 1
         lijst.append({"start": m["start"].isoformat(), "eind": m["eind"].isoformat(), "kwh": round(kwh, 3),
                       "kwh_korting": round(korting_kwh, 3), "plafond": round(plafond, 3), "bron": m.get("bron", "")})
     for maand in maanden.values():
@@ -681,6 +684,7 @@ def bereken_happypower(
         "kwh_korting": round(sum(m["kwh_korting"] for m in per_maand), 3),
         "korting": _r2(sum(m["korting"] for m in per_maand)),
         "schattingen": sum(m["schattingen"] for m in per_maand),
+        "per_klokuur": sum(m["per_klokuur"] for m in per_maand),
         "per_maand": per_maand,
         "laatste_momenten": lijst[-8:],
     }

@@ -595,15 +595,19 @@ class EnecoDashboardPanel extends HTMLElement {
     const schatting = hp.schattingen
       ? `<p class="uitleg">${hp.schattingen} moment(en) zijn geschat uit uurtotalen, omdat de kwartierdata van toen niet meer beschikbaar was.
          Nieuwe momenten worden per kwartier gemeten en bewaard.</p>` : "";
+    const klokuur = hp.per_klokuur
+      ? `<p class="uitleg">${hp.per_klokuur} moment(en) zijn per klokuur getoetst (tot 2,5 kWh per uur): ze zijn
+         gemeten vóór het dashboard per kwartier rekende, of alleen uit uurtotalen bekend. Eneco toetst per kwartier,
+         dus bij ongelijk verbruik binnen een uur kan de werkelijke korting daar iets lager uitvallen.</p>` : "";
     return `<div class="kaart"><details><summary>HappyPower per maand</summary>
       ${volgende}${agendaFout}
       <div class="tabel"><table><thead><tr><th>Maand</th><th>Momenten</th><th>Afname</th><th>Met korting</th><th>Gem. tarief</th><th>Korting</th></tr></thead>
       <tbody>${rijen}<tr class="som"><td>Totaal</td><td>${hp.gebruikt}/${hp.momenten}</td><td>${getal(hp.kwh, 2)} kWh</td>
       <td>${getal(hp.kwh_korting, 2)} kWh</td><td></td><td>${euro.format(hp.korting)}</td></tr></tbody></table></div>
-      <p class="uitleg">Korting op de stroom die je tijdens je HappyPower-moment van het net haalt, tot 2,5 kWh per klokuur, tegen het
+      <p class="uitleg">Korting op de stroom die je tijdens je HappyPower-moment van het net haalt, tot 0,625 kWh per kwartier (2,5 kWh per uur), tegen het
       gemiddelde stroomtarief van die maand (marktprijs incl. btw en inkoopvergoeding). Op de jaarnota komen de maanden
       ${maandKort(hp.nota_maanden.van)} t/m ${maandKort(hp.nota_maanden.tot)}. De korting staat niet in de dag-, week- en
-      maandoverzichten, omdat Eneco hem pas op de jaarnota verrekent.</p>${schatting}</details></div>`;
+      maandoverzichten, omdat Eneco hem pas op de jaarnota verrekent.</p>${schatting}${klokuur}</details></div>`;
   }
 
   _kwaliteit() {

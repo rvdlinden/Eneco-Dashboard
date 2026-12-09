@@ -240,7 +240,7 @@ def test_happypower_buiten_notamaanden_telt_niet():
 
 
 def test_happypower_plafond_per_klokuur():
-    """Eneco toetst 2,5 kWh per klokuur binnen het moment, niet 3,75 kWh over het hele moment."""
+    """Segmenten per klokuur (schattingen, oudere waarden): plafond per segment, niet over het hele moment."""
     uren = [uur(date(2026, 6, 3), 12, 10, 0, markt=0.10)]
     momenten = [{"start": datetime(2026, 6, d, 1, tzinfo=TZ), "eind": datetime(2026, 6, d, 2, 30, tzinfo=TZ), "duur": 1.5,
                  "kwh": 2.9, "segmenten": [{"uren": 1.0, "kwh": 2.8}, {"uren": 0.5, "kwh": 0.1}], "bron": "kwartier"}
@@ -291,3 +291,12 @@ def test_happypower_momenten_uit_agenda_na_vast_moment():
         ("Sun 29 01:00", 1.5), ("Sun 06 01:00", 1.5), ("Sun 13 01:00", 1.5), ("Mon 14 02:00", 1.5)]
     # zonder agenda-afspraken geen momenten na de wissel
     assert len(engine.happypower_momenten(schemas, date(2026, 12, 7), date(2026, 12, 20), TZ)) == 0
+
+
+def test_happypower_plafond_per_kwartier_in_engine():
+    momenten = [{"start": datetime(2026, 6, 7, 1, tzinfo=TZ), "eind": datetime(2026, 6, 7, 2, 30, tzinfo=TZ), "duur": 1.5,
+                 "kwh": 3.6, "segmenten": [{"uren": 0.25, "kwh": k} for k in (0.9, 0.3, 0.9, 0.3, 0.9, 0.3)],
+                 "bron": "kwartier"}]
+    uren = [uur(date(2026, 6, 3), 12, 10, 0, markt=0.10)]
+    hp = engine.bereken_happypower(momenten, uren, tarieven(), date(2026, 5, 19), datetime(2026, 6, 15, tzinfo=TZ), TZ)
+    assert hp["kwh_korting"] == pytest.approx(3 * 0.625 + 3 * 0.3)

@@ -80,7 +80,7 @@
           "tarieven_aanvulling": "Same structure as tarieven.json, e.g. a new purchase fee with a start date. See the README.",
           "happypower": "Eneco HappyPower: a weekly moment with free electricity. The discount appears on your annual statement.",
           "happypower_vanaf": "The date this moment applies from (first time: the week you activated HappyPower). When you change the moment, the old one is kept below automatically; if you do not change this date, the new moment applies from today.",
-          "happypower_max_per_uur": "Eneco discounts up to 2.5 kWh per HappyPower hour (90 minutes = 3.75 kWh).",
+          "happypower_max_per_uur": "Eneco gives up to 2.5 kWh per hour, checked per quarter hour: 0.625 kWh per quarter (90 minutes = 3.75 kWh).",
           "happypower_eerder": "Maintained automatically. Per moment: from, day (0 = Monday … 6 = Sunday), start and end.",
           "happypower_agenda": "Calendar with your HappyPower events. Used when the day is set to 'Follow the calendar'.",
           "happypower_agenda_tekst": "Events whose title contains this text (case-insensitive) count as a HappyPower moment.",
